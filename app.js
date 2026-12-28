@@ -229,7 +229,7 @@ function shiftedKey(s) {
 }
 
 /* ───────── 列表畫面 ───────── */
-let folder = localStorage.folder || '*';
+let folder = localStorage.folder || '*', shown = [];
 $('sort').value = localStorage.sort || 'recent';
 function drawLib() {
   const all = live();
@@ -257,7 +257,7 @@ function drawLib() {
     : by === 'artist' ? collator.compare(a.artist || '\uffff', b.artist || '\uffff') || collator.compare(a.title, b.title)
     : by === 'added' ? b.addedAt - a.addedAt
     : Math.max(opened[b.id] || 0, b.addedAt) - Math.max(opened[a.id] || 0, a.addedAt));
-  $('grid').replaceChildren(...list.map(card));
+  shown = list; $('grid').replaceChildren(...list.map(card)); drawPick();
   const e = $('empty'); e.hidden = list.length > 0;
   if (!list.length) {
     if (inF) e.replaceChildren(el('b', '', '這個資料夾還是空的'), el('span', '', all.length ? '按「放入樂譜」，把已經有的樂譜搬進來。' : '按「加入樂譜」，新的樂譜會直接放進這裡。'));
@@ -267,7 +267,7 @@ function drawLib() {
   drawCloud();
 }
 function card(s) {
-  const d = el('div', 'sc'), o = el('button', 'open'), sh = el('span', 'sheet');
+  const d = el('div', 'sc'); d.dataset.id = s.id; const o = el('button', 'open'), sh = el('span', 'sheet');
   const k = shiftedKey(s);
   loadThumb(s).then(u => {
     if (u) { const i = el('img'); i.alt = ''; i.src = u; sh.prepend(i); }
@@ -276,13 +276,61 @@ function card(s) {
   if (k) sh.append(el('span', 'keyTag', k));
   const nm = el('span', 'nm', s.title); if (s.fav) nm.prepend(el('span', 'star', '★ '));
   o.append(sh, nm, el('span', 'by', s.artist || s.kind));
-  o.onclick = () => openReader(s.id);
+  o.onclick = () => { if (heldAt && Date.now() - heldAt < 700) { heldAt = 0; return; } picked ? togglePick(s.id) : openReader(s.id); };
+  holdable(o, s.id);
   const m = el('button', 'more'); m.setAttribute('aria-label', '編輯「' + s.title + '」');
   m.innerHTML = '<svg><use href="#i-more"/></svg>'; m.onclick = () => editForm(s);
   d.append(o, m); return d;
 }
 $('q').oninput = drawLib;
 $('sort').onchange = () => { localStorage.sort = $('sort').value; drawLib(); };
+
+/* ───────── 長按選取、整批搬資料夾 ───────── */
+let picked = null, heldAt = 0;   // picked：選取中的樂譜 id；沒在選取時是 null
+function holdable(o, id) {
+  let timer, x, y;
+  const stop = () => clearTimeout(timer);
+  const hold = () => { stop(); heldAt = Date.now(); navigator.vibrate?.(18); if (!picked) startPick(id); else togglePick(id); };
+  o.addEventListener('pointerdown', e => { if (e.button) return; heldAt = 0; x = e.clientX; y = e.clientY; stop(); timer = setTimeout(hold, 450); });
+  o.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) o.addEventListener(t, () => { stop(); if (heldAt) heldAt = Date.now(); });
+  // 手機的長按選單、電腦的右鍵，都改成選取
+  o.addEventListener('contextmenu', e => { e.preventDefault(); if (!heldAt || Date.now() - heldAt > 1500) { hold(); if (e.pointerType === 'mouse') heldAt = 0; } });
+}
+function startPick(id) { picked = new Set([id]); history.pushState({ pick: 1 }, ''); drawPick(); }
+function togglePick(id) { picked.has(id) ? picked.delete(id) : picked.add(id); picked.size ? drawPick() : endPick(); }
+function endPick() { if (!picked) return; picked = null; drawPick(); if (history.state?.pick) history.back(); }
+function drawPick() {
+  if (picked) for (const id of picked) if (!scores.get(id) || scores.get(id).deleted) picked.delete(id);
+  $('lib').classList.toggle('picking', !!picked); $('pickBar').hidden = !picked;
+  for (const d of $('grid').children) {
+    const on = !!picked?.has(d.dataset.id); d.classList.toggle('sel', on);
+    picked ? d.firstChild.setAttribute('aria-pressed', on) : d.firstChild.removeAttribute('aria-pressed');
+  }
+  if (!picked) return;
+  $('pkN').textContent = `已選 ${picked.size} 份`; $('pkMove').disabled = !picked.size;
+  $('pkAll').textContent = shown.length && shown.every(s => picked.has(s.id)) ? '全不選' : '全選';
+}
+$('pkNo').onclick = endPick;
+$('pkAll').onclick = () => { const all = shown.every(s => picked.has(s.id)); shown.forEach(s => all ? picked.delete(s.id) : picked.add(s.id)); drawPick(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !document.querySelector('dialog[open]')) endPick(); });
+$('pkMove').onclick = () => {
+  const list = [...picked].map(id => scores.get(id)), n = list.length;
+  $('mvHead').textContent = n === 1 ? `把「${list[0].title}」移到` : `把 ${n} 份樂譜移到`; $('mvNew').value = '';
+  $('mvList').replaceChildren(...['', ...folderNames()].map(f => {
+    const b = el('button', '', f || '不分類'), here = list.every(s => (s.folder || '') === f);
+    b.append(el('small', '', here ? '目前在這裡' : f ? live().filter(s => s.folder === f).length + ' 份' : ''));
+    b.onclick = () => movePicked(f); return b;
+  }));
+  $('dMove').showModal();
+};
+$('mvForm').onsubmit = e => { e.preventDefault(); const n = cleanName($('mvNew').value); n ? movePicked(n) : toast('請填新資料夾的名稱'); };
+async function movePicked(f) {
+  const ids = [...picked]; $('dMove').close();
+  if (f) await addFolder(f);
+  for (const id of ids) { const s = scores.get(id); if (s && !s.deleted && (s.folder || '') !== f) { s.folder = f; await saveScore(s); } }
+  endPick(); drawLib(); toast(f ? `已把 ${ids.length} 份移到「${f}」` : `已把 ${ids.length} 份移到「未分類」`);
+}
 
 /* ───────── 資料夾 ───────── */
 let renaming = '';
@@ -540,7 +588,7 @@ function closeReader() {
   reader.hidden = true; stage.replaceChildren(); drawLib();
 }
 $('rBack').onclick = () => history.back();
-addEventListener('popstate', () => { if (cur) closeReader(); });
+addEventListener('popstate', () => { if (picked) { picked = null; drawPick(); } else if (cur) closeReader(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (cur) keepAwake(); autoSync(); } });
 function setHead() {
   const s = cur.s = scores.get(cur.s.id), k = shiftedKey(s);
@@ -947,7 +995,7 @@ async function takeShared() {
   else if (text) showForm({ mode: 'text', text, items: [{ title }] });
 }
 (async () => {
-  if (history.state?.reader) history.replaceState(null, '');
+  if (history.state) history.replaceState(null, '');
   try {
     const all = await idb('scores', 'readonly', o => o.getAll()); all.forEach(s => scores.set(s.id, s));
     [opened, view, dirty, cloud] = (await Promise.all(['opened', 'view', 'dirty', 'cloud'].map(k => get('kv', k)))).map(v => v || {});

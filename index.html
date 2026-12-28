@@ -38,6 +38,7 @@
     <main><div id="fbar" hidden><h2 id="fbName"></h2><button id="fbPut">放入樂譜</button><button id="fbRen">改名</button><button id="fbDel" class="danger">刪除</button></div><div id="grid"></div><div id="empty" hidden></div></main>
   </div>
   <button id="add" class="add"><svg><use href="#i-plus"/></svg>加入樂譜</button>
+  <div id="pickBar" hidden role="toolbar" aria-label="已選取的樂譜"><button id="pkNo">取消</button><b id="pkN" aria-live="polite"></b><button id="pkAll">全選</button><button id="pkMove" class="main">移到資料夾</button></div>
 </div>
 
 <div id="reader" hidden>
@@ -95,6 +96,10 @@
 
 <dialog id="dPut"><h2 id="puHead"></h2><div id="puList"></div>
   <div class="acts"><i></i><button data-close>取消</button><button class="main" id="puSave">儲存</button></div></dialog>
+
+<dialog id="dMove"><h2 id="mvHead"></h2><div id="mvList"></div>
+  <form id="mvForm" class="mvNew"><input id="mvNew" placeholder="或輸入新資料夾名稱" aria-label="新資料夾名稱" maxlength="30" autocomplete="off"><button type="submit">建立並移入</button></form>
+  <div class="acts"><i></i><button data-close>取消</button></div></dialog>
 
 <dialog id="dFDel"><h2>刪除這個資料夾？</h2><p id="fdMsg"></p>
   <div class="acts"><i></i><button data-close>留著</button><button id="fdYes" class="danger">刪除資料夾</button></div></dialog>
