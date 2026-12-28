@@ -10,7 +10,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 :focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
 
 /* 樂譜列表 */
-#lib{max-width:1240px;margin:auto;padding:max(14px,env(safe-area-inset-top)) 18px 110px}
+#lib{max-width:1240px;margin:auto;padding:max(14px,env(safe-area-inset-top)) 18px calc(110px + var(--badge,0px))}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 .cloud{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:14px;padding:0 6px;text-align:right;line-height:1.35}
@@ -50,7 +50,7 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 .sc .more{position:absolute;right:-8px;bottom:0;top:auto;padding:0;width:40px;min-height:0;height:44px;color:var(--dim);display:grid;place-items:center}
 #empty{padding:9vh 10px;max-width:26em;margin:auto;text-align:center;color:var(--dim)}
 #empty b{display:block;font:700 22px/1.5 var(--hand);color:var(--text);margin-bottom:6px}
-.add{position:fixed;right:max(18px,calc(50vw - 602px));bottom:max(20px,env(safe-area-inset-bottom));background:var(--lamp);color:#22190a;font-weight:700;display:flex;align-items:center;gap:6px;min-height:54px;padding:0 22px 0 16px;border-radius:27px}
+.add{position:fixed;right:max(18px,calc(50vw - 602px));bottom:max(20px,env(safe-area-inset-bottom),calc(var(--badge,0px) + 8px));background:var(--lamp);color:#22190a;font-weight:700;display:flex;align-items:center;gap:6px;min-height:54px;padding:0 22px 0 16px;border-radius:27px}
 @media(min-width:820px){
   #lib{padding-inline:32px}
   .cols{display:grid;grid-template-columns:170px 1fr;gap:28px;margin-top:14px}
@@ -72,7 +72,7 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 .msg{height:100%;display:grid;place-content:center;text-align:center;padding:30px;color:var(--dim)}
 .bar{position:absolute;left:0;right:0;background:rgba(23,35,44,.96);transition:transform .2s;z-index:2}
 .barTop{top:0;padding:env(safe-area-inset-top) 4px 0;display:flex;align-items:center}
-.barBot{bottom:0;padding:4px 12px max(8px,env(safe-area-inset-bottom))}
+.barBot{bottom:0;padding:4px 12px max(8px,env(safe-area-inset-bottom),calc(var(--badge,0px) + 4px))}
 .clean .barTop{transform:translateY(-101%);visibility:hidden;transition:transform .2s,visibility 0s .2s}
 .clean .barBot{transform:translateY(101%);visibility:hidden;transition:transform .2s,visibility 0s .2s}
 .ic{padding:0;width:46px;display:grid;place-items:center;flex:none}
@@ -127,6 +127,6 @@ dialog textarea{font-family:"Noto Sans Mono","Roboto Mono",ui-monospace,monospac
 #cloudBody ol{padding-left:1.3em;margin:8px 0}#cloudBody li{margin-bottom:8px}
 #cloudBody p{margin:0 0 10px}
 code{display:block;background:var(--ink);padding:8px 10px;border-radius:6px;overflow-wrap:anywhere;font-size:14px;margin-top:4px;user-select:all}
-#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:var(--text);color:var(--ink);padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:88vw;width:max-content;font-size:15px}
+#toast{position:fixed;left:50%;bottom:calc(92px + var(--badge,0px));transform:translate(-50%,20px);background:var(--text);color:var(--ink);padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:88vw;width:max-content;font-size:15px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

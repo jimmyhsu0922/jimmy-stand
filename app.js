@@ -510,7 +510,7 @@ async function openReader(id) {
   const s = scores.get(id); if (!s) return;
   cur = { s, page: 0, mode: 'page', cache: new Map(), doc: null, scrolling: false };
   cur.mode = s.type === 'chord' ? 'chord' : vget('mode', 'page'); cur.page = vget('page', 0);
-  reader.hidden = false; reader.classList.remove('clean');
+  reader.hidden = false; reader.classList.remove('clean'); stage.style.bottom = '0px';
   history.pushState({ reader: 1 }, '');
   reader.classList.toggle('isChord', s.type === 'chord');
   document.querySelectorAll('.forFile').forEach(e => e.hidden = s.type === 'chord');
@@ -559,6 +559,38 @@ $('rMore').onclick = () => editForm(cur.s);
 $('rFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
 $('night').onclick = () => { localStorage.night = localStorage.night === '1' ? '' : '1'; setCtl(); };
 
+/* ───────── 避開網站代管商放在右下角的標誌 ─────────
+   量出標誌實際佔的範圍，版面往上讓；標誌消失時自動恢復。 */
+let badge = null, badgeEl = null;
+const badgeSize = new ResizeObserver(() => checkBadge());
+const badgeAttr = new MutationObserver(() => checkBadge());
+function checkBadge() {
+  const f = [...document.querySelectorAll('iframe')].find(x => /^nl-|netlify/i.test(x.id) || /\/\.netlify\//.test(x.src));
+  if (f !== badgeEl) {
+    badgeSize.disconnect(); badgeAttr.disconnect(); badgeEl = f;
+    if (f) { badgeSize.observe(f); badgeAttr.observe(f, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
+  }
+  const r = f?.getBoundingClientRect();
+  const seen = r && r.width > 4 && r.height > 4 && r.top > innerHeight / 2 && r.top < innerHeight && getComputedStyle(f).visibility !== 'hidden';
+  const now = seen ? { left: r.left, top: r.top, h: Math.min(140, Math.ceil(innerHeight - r.top)) } : null;
+  if (JSON.stringify(now) === JSON.stringify(badge)) return;
+  badge = now;
+  document.documentElement.style.setProperty('--badge', (now ? now.h : 0) + 'px');
+  if (cur?.sizes && cur.mode === 'page') layout();
+}
+const badgeAdd = new MutationObserver(() => checkBadge());
+badgeAdd.observe(document.documentElement, { childList: true }); badgeAdd.observe(document.body, { childList: true });
+addEventListener('resize', () => checkBadge()); addEventListener('load', () => checkBadge());
+checkBadge();
+// 整頁顯示時，樂譜右下角如果會碰到標誌，就把看譜範圍縮到標誌上方
+function clearPage() {
+  stage.style.bottom = '0px';
+  if (!badge || cur.mode !== 'page') return;
+  const two = isSpread(), w = fit(cur.page) * (two ? 2 : 1), z = cur.sizes[cur.page], h = fit(cur.page) * z.h / z.w;
+  const right = (stage.clientWidth + w) / 2, bottom = (stage.clientHeight + h) / 2;
+  if (h <= stage.clientHeight + 2 && right > badge.left && bottom > badge.top) stage.style.bottom = badge.h + 'px';
+}
+
 const dpr = () => Math.min(3, (devicePixelRatio || 1) * 1.4);
 const isSpread = () => cur.mode === 'page' && stage.clientWidth > stage.clientHeight * 1.15 && stage.clientHeight > 520 && cur.sizes.length > 1;
 // 直的平板或手機一次一頁；平板橫放一次兩頁；手機橫放則放大到同寬，再往下捲
@@ -582,6 +614,7 @@ function layout() {
   cur.mode === 'page' ? drawPages() : drawRoll();
 }
 async function drawPages(atEnd) {
+  clearPage();
   const me = cur, my = ++seq, two = isSpread();
   if (two) me.page -= me.page % 2;
   const list = [me.page, two && me.page + 1 < me.sizes.length ? me.page + 1 : -1].filter(i => i >= 0);
@@ -593,6 +626,7 @@ async function drawPages(atEnd) {
   for (const i of [me.page + list.length, me.page + list.length + 1, me.page - 1]) if (i >= 0 && i < me.sizes.length && (two || i !== me.page + 2)) pageCanvas(i, fit(i)).catch(() => {});
 }
 function drawRoll() {
+  clearPage();
   const me = cur; seq++;
   const w = Math.min(stage.clientWidth, 1000), roll = el('div', 'roll');
   const boxes = me.sizes.map((z, i) => { const d = el('div'); d.style.width = w + 'px'; d.style.height = Math.round(w * z.h / z.w) + 'px'; d.dataset.i = i; return d; });
