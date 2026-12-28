@@ -7,7 +7,7 @@ const collator = new Intl.Collator('zh-Hant-TW', { numeric: true });
 let toastTimer;
 function toast(msg) {
   const t = $('toast');
-  const top = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  const top = [...document.querySelectorAll('dialog[open]')].pop() || document.fullscreenElement || document.body;
   top.append(t);
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
@@ -46,6 +46,7 @@ const live = () => [...scores.values()].filter(s => !s.deleted && s.type !== 'fo
 // 資料夾也是一筆會同步的資料，所以空資料夾也留得住
 const folderRecs = n => [...scores.values()].filter(s => !s.deleted && s.type === 'folder' && (n == null || s.title === n));
 const folderNames = () => [...new Set([...folderRecs().map(f => f.title), ...live().map(s => s.folder)].filter(Boolean))].sort(collator.compare);
+const folderColor = n => (n && folderRecs(n).find(f => f.color)?.color) || '';
 const cleanName = n => n.trim().replace(/^\*+/, '').trim();
 const addFolder = n => folderRecs(n).length ? null : saveScore({ id: uid(), type: 'folder', title: n, files: [], addedAt: Date.now() });
 
@@ -69,8 +70,15 @@ async function openPdf(blob) {
     cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/cmaps/', cMapPacked: true });
   const doc = await task.promise;
   const size = async i => { const v = (await doc.getPage(i + 1)).getViewport({ scale: 1 }); return { w: v.width, h: v.height }; };
+  // PDF 裡如果有文字，直接取上方最大的那一行
+  const bigText = async () => {
+    const pg = await doc.getPage(1), H = pg.getViewport({ scale: 1 }).height, { items } = await pg.getTextContent();
+    const top = items.filter(t => t.str?.trim() && t.transform[5] > H * .55 && (/[\u3400-\u9fff]/.test(t.str) || /[A-Za-z]{3,}/.test(t.str))).sort((a, b) => b.height - a.height)[0];
+    if (!top) return '';
+    return items.filter(t => t.str && Math.abs(t.height - top.height) < top.height * .1 && Math.abs(t.transform[5] - top.transform[5]) < top.height * .4).sort((a, b) => a.transform[4] - b.transform[4]).map(t => t.str).join('');
+  };
   return {
-    n: doc.numPages, size,
+    n: doc.numPages, size, bigText,
     async draw(i, px) {
       const page = await doc.getPage(i + 1);
       const base = page.getViewport({ scale: 1 });
@@ -244,11 +252,15 @@ function drawLib() {
     const b = el('button', '', n); b.append(el('small', '', c));
     if (id === folder) b.setAttribute('aria-current', 'true');
     b.onclick = () => { folder = id; localStorage.folder = id; drawLib(); };
-    return b;
+    if (id.startsWith('*')) return b;
+    const t = el('div', 'ftab'), m = el('button', 'fm'), col = folderColor(id);
+    if (col) t.style.setProperty('--fc', col);
+    b.className = 'fn'; b.insertAdjacentHTML('afterbegin', '<svg class="fi" aria-hidden="true"><use href="#i-folder"/></svg>');
+    m.setAttribute('aria-label', '「' + id + '」的設定'); m.innerHTML = '<svg><use href="#i-lines"/></svg>'; m.onclick = () => folderMenu(id);
+    t.append(b, m); return t;
   }));
   const nf = el('button', 'newF', '＋ 新資料夾'); nf.onclick = () => folderForm(); $('folders').append(nf);
   const inF = !folder.startsWith('*') && !$('q').value.trim();
-  $('fbar').hidden = !inF; $('fbName').textContent = inF ? folder : '';
 
   const q = $('q').value.trim().toLowerCase(), by = $('sort').value;
   const list = all.filter(s => (q || folder === '*' || (folder === '*fav' ? s.fav : folder === '*none' ? !s.folder : s.folder === folder))
@@ -257,25 +269,31 @@ function drawLib() {
     : by === 'artist' ? collator.compare(a.artist || '\uffff', b.artist || '\uffff') || collator.compare(a.title, b.title)
     : by === 'added' ? b.addedAt - a.addedAt
     : Math.max(opened[b.id] || 0, b.addedAt) - Math.max(opened[a.id] || 0, a.addedAt));
+  $('grid').classList.toggle('list', isList()); $('lookIc').setAttribute('href', isList() ? '#i-grid' : '#i-list');
+  $('look').title = isList() ? '改看圖片' : '只看名稱'; $('look').setAttribute('aria-label', $('look').title);
   shown = list; $('grid').replaceChildren(...list.map(card)); drawPick();
   const e = $('empty'); e.hidden = list.length > 0;
   if (!list.length) {
-    if (inF) e.replaceChildren(el('b', '', '這個資料夾還是空的'), el('span', '', all.length ? '按「放入樂譜」，把已經有的樂譜搬進來。' : '按「加入樂譜」，新的樂譜會直接放進這裡。'));
+    if (inF) e.replaceChildren(el('b', '', '這個資料夾還是空的'), el('span', '', all.length ? '按資料夾旁邊的三條線，選「放入樂譜」，把已經有的樂譜搬進來。' : '按「加入樂譜」，新的樂譜會直接放進這裡。'));
     else e.replaceChildren(el('b', '', all.length ? '這裡沒有符合的樂譜' : '還沒有樂譜'),
       el('span', '', all.length ? '換個關鍵字，或選別的資料夾看看。' : '按「加入樂譜」，放上第一首想練的歌。'));
   }
   drawCloud();
 }
+const isList = () => localStorage.look === 'list';
+$('look').onclick = () => { localStorage.look = isList() ? '' : 'list'; drawLib(); };
 function card(s) {
   const d = el('div', 'sc'); d.dataset.id = s.id; const o = el('button', 'open'), sh = el('span', 'sheet');
-  const k = shiftedKey(s);
-  loadThumb(s).then(u => {
+  const k = shiftedKey(s), names = isList();
+  if (!names) loadThumb(s).then(u => {
     if (u) { const i = el('img'); i.alt = ''; i.src = u; sh.prepend(i); }
     else sh.prepend(el('em', '', s.files.length && !s.files.every(f => f.driveId) ? '等另一台裝置上傳' : '按雲朵同步後就能看'));
   }).catch(() => sh.prepend(el('em', '', '無法預覽')));
-  if (k) sh.append(el('span', 'keyTag', k));
+  const fc = folderColor(s.folder); if (fc) { const sp = el('span', 'spine'); sp.style.setProperty('--fc', fc); (names ? o : sh).append(sp); }
+  if (k && !names) sh.append(el('span', 'keyTag', k));
   const nm = el('span', 'nm', s.title); if (s.fav) nm.prepend(el('span', 'star', '★ '));
-  o.append(sh, nm, el('span', 'by', s.artist || s.kind));
+  if (names) { o.append(nm); if (s.artist) o.append(el('span', 'by', s.artist)); if (k) o.append(el('span', 'k', k)); }
+  else o.append(sh, nm, el('span', 'by', s.artist || s.kind));
   o.onclick = () => { if (heldAt && Date.now() - heldAt < 700) { heldAt = 0; return; } picked ? togglePick(s.id) : openReader(s.id); };
   holdable(o, s.id);
   const m = el('button', 'more'); m.setAttribute('aria-label', '編輯「' + s.title + '」');
@@ -318,13 +336,37 @@ $('pkMove').onclick = () => {
   const list = [...picked].map(id => scores.get(id)), n = list.length;
   $('mvHead').textContent = n === 1 ? `把「${list[0].title}」移到` : `把 ${n} 份樂譜移到`; $('mvNew').value = '';
   $('mvList').replaceChildren(...['', ...folderNames()].map(f => {
-    const b = el('button', '', f || '不分類'), here = list.every(s => (s.folder || '') === f);
+    const b = el('button'), nm = el('span', 'mvF', f || '不分類'), c = folderColor(f); b.append(nm);
+    if (f) nm.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true"><use href="#i-folder"/></svg>');
+    if (c) nm.style.setProperty('--fc', c);
+    const here = list.every(s => (s.folder || '') === f);
     b.append(el('small', '', here ? '目前在這裡' : f ? live().filter(s => s.folder === f).length + ' 份' : ''));
     b.onclick = () => movePicked(f); return b;
   }));
   $('dMove').showModal();
 };
 $('mvForm').onsubmit = e => { e.preventDefault(); const n = cleanName($('mvNew').value); n ? movePicked(n) : toast('請填新資料夾的名稱'); };
+let naming = 0;
+$('pkName').onclick = () => {
+  const list = [...picked].map(id => scores.get(id)).filter(s => s.files.length), my = ++naming;
+  if (!list.length) return toast('和弦譜是文字，沒有圖可以抓歌名。');
+  let left = list.length; const say = () => { $('nmTip').textContent = left ? `正在讀取，還有 ${left} 份。讀到的會先填進來，可以直接修改。` : '讀好了，確認沒問題再按儲存。'; }; say();
+  $('nmList').replaceChildren(...list.map(s => {
+    const r = el('div', 'itm'), l = el('label'), i = el('input'), sm = el('small', '', '原本：' + s.title); i.value = s.title; i.dataset.id = s.id; i.autocomplete = 'off';
+    loadThumb(s).then(u => { if (u) { const im = el('img'); im.alt = ''; im.src = u; r.prepend(im); } }).catch(() => {});
+    l.append(sm, i); r.append(l);
+    queueTitle(s).then(t => { if (my !== naming) return; if (t && i.value === s.title) i.value = t; else if (!t) sm.textContent = '讀不出歌名，保留原本的'; }, e => { if (my === naming) { sm.textContent = '讀取失敗，保留原本的'; if (left === 1) readFail(e); } })
+      .finally(() => { if (my === naming) { left--; say(); } });
+    return r;
+  }));
+  $('dNames').showModal();
+};
+$('dNames').addEventListener('close', () => { naming++; });
+$('nmSave').onclick = async () => {
+  let n = 0;
+  for (const i of $('nmList').querySelectorAll('input')) { const s = scores.get(i.dataset.id), t = i.value.trim(); if (s && !s.deleted && t && t !== s.title) { s.title = t; await saveScore(s); n++; } }
+  $('dNames').close(); endPick(); drawLib(); toast(n ? `已更新 ${n} 份歌名` : '歌名沒有變動');
+};
 async function movePicked(f) {
   const ids = [...picked]; $('dMove').close();
   if (f) await addFolder(f);
@@ -333,7 +375,24 @@ async function movePicked(f) {
 }
 
 /* ───────── 資料夾 ───────── */
-let renaming = '';
+const COLORS = [['', '不設定'], ['#F0BE6A', '琥珀'], ['#F08A78', '珊瑚'], ['#E890B4', '玫瑰'], ['#B79FEA', '紫'], ['#7FB2EA', '藍'], ['#62C6C2', '青'], ['#8CC97F', '綠']];
+let renaming = '', target = '';   // target：正在設定的資料夾
+function folderMenu(n) {
+  target = n; $('fmName').textContent = n; drawColors(); if (!$('dFMenu').open) $('dFMenu').showModal();
+}
+function drawColors() {
+  const now = folderColor(target);
+  $('fmColors').replaceChildren(...COLORS.map(([c, name]) => {
+    const b = el('button'); if (c) b.style.setProperty('--c', c);
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', c === now); b.setAttribute('aria-label', name); b.title = name;
+    b.onclick = async () => {
+      await addFolder(target);
+      for (const f of folderRecs(target)) { f.color = c; await saveScore(f); }
+      drawLib(); drawColors(); $('fmColors').querySelector('[aria-checked=true]').focus();
+    };
+    return b;
+  }));
+}
 function folderForm(old = '') {
   renaming = old;
   $('foHead').textContent = old ? '資料夾改名' : '新資料夾'; $('foSave').textContent = old ? '儲存' : '建立';
@@ -349,36 +408,40 @@ $('folderForm').onsubmit = async e => {
     for (const f of folderRecs(renaming)) { f.title = n; await saveScore(f); }
   }
   await addFolder(n);
-  folder = localStorage.folder = n; $('q').value = ''; $('dFolder').close(); drawLib();
+  if (!renaming) $('q').value = '';
+  if (!renaming || folder === renaming) folder = localStorage.folder = n;
+  $('dFolder').close(); drawLib();
   toast(renaming ? '已改名' : '已建立資料夾');
 };
-$('fbRen').onclick = () => folderForm(folder);
+$('fbRen').onclick = () => { $('dFMenu').close(); folderForm(target); };
 $('fbDel').onclick = () => {
-  const n = live().filter(s => s.folder === folder).length;
-  $('fdMsg').textContent = n ? `「${folder}」裡的 ${n} 份樂譜不會被刪掉，會移到「未分類」。` : `「${folder}」是空的，不會影響任何樂譜。`;
+  const n = live().filter(s => s.folder === target).length;
+  $('fdMsg').textContent = n ? `「${target}」裡的 ${n} 份樂譜不會被刪掉，會移到「未分類」。` : `「${target}」是空的，不會影響任何樂譜。`;
   $('dFDel').showModal();
 };
 $('fdYes').onclick = async () => {
-  const n = folder; $('dFDel').close();
+  const n = target; $('dFDel').close(); $('dFMenu').close();
   for (const s of live()) if (s.folder === n) { s.folder = ''; await saveScore(s); }
   for (const f of folderRecs(n)) await saveScore({ id: f.id, type: 'folder', deleted: true, files: [], updatedAt: f.updatedAt });
-  folder = localStorage.folder = '*'; drawLib(); toast('資料夾已刪除');
+  if (folder === n) folder = localStorage.folder = '*';
+  drawLib(); toast('資料夾已刪除');
 };
 $('fbPut').onclick = () => {
   const all = live().sort((a, b) => collator.compare(a.title, b.title));
+  $('dFMenu').close();
   if (!all.length) return $('add').click();
-  $('puHead').textContent = `放進「${folder}」`;
+  $('puHead').textContent = `放進「${target}」`;
   $('puList').replaceChildren(...all.map(s => {
-    const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = s.id; c.checked = s.folder === folder;
-    l.append(c, el('span', '', s.title), el('small', '', s.folder && s.folder !== folder ? '在「' + s.folder + '」' : s.artist || '')); return l;
+    const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = s.id; c.checked = s.folder === target;
+    l.append(c, el('span', '', s.title), el('small', '', s.folder && s.folder !== target ? '在「' + s.folder + '」' : s.artist || '')); return l;
   }));
   $('dPut').showModal();
 };
 $('puSave').onclick = async () => {
-  await addFolder(folder);
+  await addFolder(target);
   for (const c of $('puList').querySelectorAll('input')) {
-    const s = scores.get(c.value); if (!s || s.deleted || c.checked === (s.folder === folder)) continue;
-    s.folder = c.checked ? folder : ''; await saveScore(s);
+    const s = scores.get(c.value); if (!s || s.deleted || c.checked === (s.folder === target)) continue;
+    s.folder = c.checked ? target : ''; await saveScore(s);
   }
   $('dPut').close(); drawLib(); toast('已整理好');
 };
@@ -392,6 +455,42 @@ $('add').onclick = () => $('dAdd').showModal();
 $('pickFile').onclick = () => $('file').click();
 $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; if (f.length) { $('dAdd').close(); takeFiles(f); } };
 $('pickText').onclick = () => { $('dAdd').close(); showForm({ mode: 'text', text: '', items: [{ title: '' }] }); };
+
+/* 檔名是亂碼時，從樂譜上方讀歌名 */
+const isCode = n => { const t = n.replace(/\s+/g, ''); return /^[0-9a-f-]{8,}$/i.test(t) && /\d/.test(t) || /^[\d\W_]+$/.test(t) && !/[\u3400-\u9fff]/.test(t)
+  || /^(img|image|images|dsc|pxl|screenshot|scan|photo|received|fbimg|line|linealbum|messageimage|download|unnamed|file|document|untitled|螢幕擷取畫面|螢幕截圖|掃描|下載|圖片|圖像|未命名|分享的樂譜)[\d\W_]*$/i.test(t)
+  || /^(?=.*\d)(?=.*[a-z])[\w-]{18,}$/i.test(t); };
+async function titleOf(doc) {
+  const lib = await import('./title.js');
+  const txt = doc.bigText ? await doc.bigText().catch(() => '') : '';
+  if (txt) { const t = await lib.tidy(txt); if (lib.looksTitle(t)) return t; }
+  const c = await findCrop(doc, 0), src = await doc.draw(0, 1700), w = src.width * c.w, h = Math.min(w * .62, src.height * c.h * .45), out = newCanvas(w, h);
+  out.getContext('2d').drawImage(src, src.width * c.x, src.height * c.y, w, h, 0, 0, out.width, out.height);
+  return lib.readTitle(out);
+}
+async function titleFrom(it) { // it：剛選的檔案，或已經存好的樂譜
+  const doc = it.blob ? it.type === 'pdf' ? await openPdf(it.blob) : await openImages([it.blob]) : await openDoc(it);
+  if (!doc) return '';
+  try { return await titleOf(doc); } finally { doc.close(); }
+}
+let readLine = Promise.resolve(); // 一次讀一份，手機才不會卡
+const queueTitle = it => { const p = readLine.then(() => titleFrom(it)); readLine = p.catch(() => {}); return p; };
+const readFail = e => { console.warn(e); toast(navigator.onLine ? '辨識沒有成功，請自己輸入歌名。' : '第一次抓歌名需要網路，連上後再試。'); };
+async function fillTitle(it, from, asked) {
+  const before = it.title, st = formState; it.reading = true; showRead(it);
+  try {
+    const t = await queueTitle(from); if (formState !== st || !$('dForm').open) return;
+    if (t && (asked || it.title === before)) { it.title = t; if (it.inp) it.inp.value = t; }
+    else if (!t && asked) toast('這份讀不出歌名，請自己輸入。');
+  } catch (e) { if (asked) readFail(e); } finally { it.reading = false; showRead(it); }
+}
+function autoTitles() { // 檔名看起來是亂碼的，自動去讀
+  const st = formState, merge = !$('fMergeRow').hidden && $('fMerge').checked; if (st.mode !== 'files') return;
+  const jobs = st.items.filter(i => i.type !== 'chord' && !(merge && i.type === 'image')).map(i => [i, i]);
+  if (merge) jobs.unshift([st.merged, st.items.find(i => i.type === 'image')]);
+  for (const [it, from] of jobs) if (!it.tried && isCode(it.title)) { it.tried = true; fillTitle(it, from); }
+}
+function showRead(it) { if (it.btn) { it.btn.disabled = !!it.reading; it.btn.textContent = it.reading ? '讀取中…' : '抓歌名'; } }
 
 const baseName = n => n.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || '未命名';
 let formState;
@@ -456,20 +555,23 @@ function showForm(st) {
   $('fTextRow').hidden = st.mode !== 'text'; $('fText').value = st.text || '';
   drawItems();
   $('dForm').showModal();
+  autoTitles();
 }
 function drawItems() {
   const { items } = formState, merge = !$('fMergeRow').hidden && $('fMerge').checked;
   const box = $('fItems'); box.replaceChildren();
-  const titled = (it, label) => {
+  const titled = (it, label, from) => {
     const r = el('div', 'itm');
     if (it.thumb) { const i = el('img'); i.alt = ''; i.src = it.url ||= URL.createObjectURL(it.thumb); r.append(i); }
     const l = el('label', '', label), inp = el('input'); inp.value = it.title; inp.autocomplete = 'off'; inp.className = 'ttl';
-    inp.oninput = () => it.title = inp.value; l.append(inp); r.append(l); box.append(r);
+    inp.oninput = () => it.title = inp.value; l.append(inp); r.append(l); it.inp = inp;
+    if (from) { const b = el('button', 'rd'); b.type = 'button'; b.onclick = () => fillTitle(it, from, true); it.btn = b; showRead(it); r.append(b); }
+    box.append(r);
   };
-  if (!merge) { items.forEach((it, i) => titled(it, items.length > 1 ? `歌名（第 ${i + 1} 份）` : '歌名')); return; }
+  if (!merge) { items.forEach((it, i) => titled(it, items.length > 1 ? `歌名（第 ${i + 1} 份）` : '歌名', it.blob ? it : formState.score?.files.length ? formState.score : null)); return; }
   const imgs = items.filter(i => i.type === 'image');
   const first = imgs[0]; formState.merged ||= { title: first.title };
-  titled(formState.merged, '歌名');
+  titled(formState.merged, '歌名', first);
   imgs.forEach((it, i) => {
     const r = el('div', 'itm'), im = el('img'); im.alt = ''; im.src = it.url ||= URL.createObjectURL(it.thumb);
     r.append(im, el('span', '', `第 ${i + 1} 頁`));
@@ -480,9 +582,9 @@ function drawItems() {
     }
     box.append(r);
   });
-  items.filter(i => i.type !== 'image').forEach(it => titled(it, '另一份的歌名'));
+  items.filter(i => i.type !== 'image').forEach(it => titled(it, '另一份的歌名', it.blob ? it : null));
 }
-$('fMerge').onchange = drawItems;
+$('fMerge').onchange = () => { drawItems(); autoTitles(); };
 $('fFolder').onchange = () => { $('fNewRow').hidden = $('fFolder').value !== 'new'; if (!$('fNewRow').hidden) $('fNew').focus(); };
 const editForm = s => showForm({ mode: s.type === 'chord' ? 'text' : 'edit', score: s, text: s.text, items: [{ title: s.title }] });
 
@@ -547,42 +649,41 @@ $('delYes').onclick = async () => {
   drawLib(); toast('已刪除');
 };
 
-/* ───────── 看譜 ───────── */
+/* ───────── 看譜：打開就是滿版樂譜，點一下才從底下出現設定 ───────── */
 let cur = null, lock = null, seq = 0;
 const stage = $('stage'), reader = $('reader');
 const vset = (k, v) => { (view[cur.s.id] ||= {})[k] = v; put('kv', 'view', view); };
 const vget = (k, d) => view[cur.s.id]?.[k] ?? d;
+const isFull = () => document.fullscreenElement === reader;
 
 async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
+function goFull() { return reader.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }
 async function openReader(id) {
   const s = scores.get(id); if (!s) return;
-  cur = { s, page: 0, mode: 'page', cache: new Map(), doc: null, scrolling: false };
-  cur.mode = s.type === 'chord' ? 'chord' : vget('mode', 'page'); cur.page = vget('page', 0);
-  reader.hidden = false; reader.classList.remove('clean'); stage.style.bottom = '0px';
+  cur = { s, page: 0, cache: new Map(), crops: [], doc: null };
+  reader.hidden = false; reader.classList.add('clean'); stage.style.bottom = '0px';
+  if (!localStorage.fsOff) goFull();
   history.pushState({ reader: 1 }, '');
-  reader.classList.toggle('isChord', s.type === 'chord');
   document.querySelectorAll('.forFile').forEach(e => e.hidden = s.type === 'chord');
   document.querySelectorAll('.forChord').forEach(e => e.hidden = s.type !== 'chord');
-  setHead(); setCtl(); keepAwake();
+  $('rPages').hidden = true; setHead(); setCtl(); keepAwake();
   opened[id] = Date.now(); put('kv', 'opened', opened);
-  $('staff').hidden = true;
-  if (s.type === 'chord') return drawSong();
+  const tip = () => { if (!localStorage.tipTap) { localStorage.tipTap = 1; toast('點一下樂譜，底下會出現返回和設定'); } };
+  if (s.type === 'chord') { drawSong(); return tip(); }
   stage.replaceChildren(el('div', 'msg', '正在打開樂譜…'));
-  const me = cur;
+  const me = cur, fail = t => { stage.replaceChildren(el('div', 'msg', t)); reader.classList.remove('clean'); };
   try {
     const doc = await openDoc(s);
     if (cur !== me) return doc?.close();
-    if (!doc) return stage.replaceChildren(el('div', 'msg', '這份樂譜還沒下載到這台裝置。連上網路後，回列表按雲朵同步。'));
+    if (!doc) return fail('這份樂譜還沒下載到這台裝置。連上網路後，回列表按雲朵同步。');
     me.doc = doc; me.sizes = await Promise.all(Array.from({ length: doc.n }, (_, i) => doc.size(i)));
     if (cur !== me) return;
-    me.page = Math.min(me.page, doc.n - 1);
-    layout();
-    if (!localStorage.tipped) { localStorage.tipped = 1; toast('點左右兩側翻頁，點中間收起工具列'); }
-  } catch (e) { console.error(e); if (cur === me) stage.replaceChildren(el('div', 'msg', '這個檔案打不開，可能已經損壞。可以刪除後重新加入。')); }
+    await drawSheet(); tip();
+  } catch (e) { console.error(e); if (cur === me) fail('這個檔案打不開，可能已經損壞。可以刪除後重新加入。'); }
 }
 function closeReader() {
   if (!cur) return;
-  cur.doc?.close(); cur.io?.disconnect(); cur.scrolling = false; cur = null; seq++;
+  cur.doc?.close(); cur = null; seq++; orient(false);
   lock?.release().catch(() => {}); lock = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   reader.hidden = true; stage.replaceChildren(); drawLib();
@@ -590,25 +691,37 @@ function closeReader() {
 $('rBack').onclick = () => history.back();
 addEventListener('popstate', () => { if (picked) { picked = null; drawPick(); } else if (cur) closeReader(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (cur) keepAwake(); autoSync(); } });
+// 全螢幕時按手機返回鍵，系統只會離開全螢幕；這裡讓它一次就回到列表
+let stayOpen = false;
+document.addEventListener('fullscreenchange', () => {
+  if (!isFull()) locked = false;
+  checkBadge(); if (!cur) return;
+  setCtl();
+  if (!isFull() && !stayOpen && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) return history.back();
+  stayOpen = false; redraw();
+});
 function setHead() {
   const s = cur.s = scores.get(cur.s.id), k = shiftedKey(s);
   $('rTitle').textContent = s.title; $('rArtist').textContent = [s.artist, k && k + ' 調'].filter(Boolean).join('　');
   $('rFav').classList.toggle('on', !!s.fav); $('rFav').setAttribute('aria-pressed', !!s.fav);
 }
 function setCtl() {
-  $('mPage').setAttribute('aria-pressed', cur.mode === 'page'); $('mScroll').setAttribute('aria-pressed', cur.mode === 'scroll');
-  const t = cur.s.transpose || 0; $('tVal').textContent = t > 0 ? '+' + t : t;
-  $('aPlay').textContent = cur.scrolling ? '停止捲動' : '自動捲動'; $('aPlay').setAttribute('aria-pressed', cur.scrolling);
-  $('aVal').textContent = vget('speed', 4);
-  const n = localStorage.night === '1'; $('night').setAttribute('aria-pressed', n); reader.classList.toggle('night', n);
+  const t = cur.s.transpose || 0, n = localStorage.night === '1'; $('tVal').textContent = t > 0 ? '+' + t : t;
+  $('night').setAttribute('aria-pressed', n); reader.classList.toggle('night', n);
+  $('trim').setAttribute('aria-pressed', vget('trim', true)); $('rFull').setAttribute('aria-pressed', isFull());
+  $('fAuto').setAttribute('aria-pressed', !vget('size', 0));
 }
 $('rFav').onclick = async () => { cur.s = scores.get(cur.s.id); cur.s.fav = !cur.s.fav; await saveScore(cur.s); setHead(); };
 $('rMore').onclick = () => editForm(cur.s);
-$('rFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+$('rFull').onclick = () => {
+  if (isFull()) { localStorage.fsOff = 1; stayOpen = true; document.exitFullscreen(); }
+  else { localStorage.removeItem('fsOff'); reader.requestFullscreen ? goFull() : toast('這個瀏覽器不支援全螢幕'); }
+};
 $('night').onclick = () => { localStorage.night = localStorage.night === '1' ? '' : '1'; setCtl(); };
+$('trim').onclick = () => { vset('trim', !vget('trim', true)); setCtl(); redraw(); };
+$('turn').onclick = () => { vset('rot', (vget('rot', 0) + 1) % 4); redraw(); };
 
-/* ───────── 避開網站代管商放在右下角的標誌 ─────────
-   量出標誌實際佔的範圍，版面往上讓；標誌消失時自動恢復。 */
+/* 避開網站代管商放在右下角的標誌：量出它實際佔的範圍，版面往上讓；標誌不在時自動恢復 */
 let badge = null, badgeEl = null;
 const badgeSize = new ResizeObserver(() => checkBadge());
 const badgeAttr = new MutationObserver(() => checkBadge());
@@ -619,164 +732,112 @@ function checkBadge() {
     if (f) { badgeSize.observe(f); badgeAttr.observe(f, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
   }
   const r = f?.getBoundingClientRect();
-  const seen = r && r.width > 4 && r.height > 4 && r.top > innerHeight / 2 && r.top < innerHeight && getComputedStyle(f).visibility !== 'hidden';
+  const seen = r && !isFull() && r.width > 4 && r.height > 4 && r.top > innerHeight / 2 && r.top < innerHeight && getComputedStyle(f).visibility !== 'hidden';
   const now = seen ? { left: r.left, top: r.top, h: Math.min(140, Math.ceil(innerHeight - r.top)) } : null;
   if (JSON.stringify(now) === JSON.stringify(badge)) return;
   badge = now;
   document.documentElement.style.setProperty('--badge', (now ? now.h : 0) + 'px');
-  if (cur?.sizes && cur.mode === 'page') layout();
+  if (cur) redraw();
 }
 const badgeAdd = new MutationObserver(() => checkBadge());
 badgeAdd.observe(document.documentElement, { childList: true }); badgeAdd.observe(document.body, { childList: true });
 addEventListener('resize', () => checkBadge()); addEventListener('load', () => checkBadge());
 checkBadge();
-// 整頁顯示時，樂譜右下角如果會碰到標誌，就把看譜範圍縮到標誌上方
-function clearPage() {
-  stage.style.bottom = '0px';
-  if (!badge || cur.mode !== 'page') return;
-  const two = isSpread(), w = fit(cur.page) * (two ? 2 : 1), z = cur.sizes[cur.page], h = fit(cur.page) * z.h / z.w;
-  const right = (stage.clientWidth + w) / 2, bottom = (stage.clientHeight + h) / 2;
-  if (h <= stage.clientHeight + 2 && right > badge.left && bottom > badge.top) stage.style.bottom = badge.h + 'px';
-}
 
-const dpr = () => Math.min(3, (devicePixelRatio || 1) * 1.4);
-const isSpread = () => cur.mode === 'page' && stage.clientWidth > stage.clientHeight * 1.15 && stage.clientHeight > 520 && cur.sizes.length > 1;
-// 直的平板或手機一次一頁；平板橫放一次兩頁；手機橫放則放大到同寬，再往下捲
-function fit(i) {
-  const W = stage.clientWidth, H = stage.clientHeight, a = cur.sizes[i].w / cur.sizes[i].h;
-  if (isSpread()) return Math.floor(Math.min((W - 2) / 2, H * a));
-  return Math.floor(H < 520 && W > H ? W : Math.min(W, H * a));
+/* 圖片與 PDF：裁掉四周空白，放到螢幕能容納的最大尺寸 */
+const FULL = { x: 0, y: 0, w: 1, h: 1, bg: '#ffffff' };
+async function findCrop(doc, i) {
+  const c = await doc.draw(i, 900), g = c.getContext('2d', { willReadFrequently: true }), W = c.width, H = c.height;
+  const d = g.getImageData(0, 0, W, H).data, lum = p => d[p] * .3 + d[p + 1] * .59 + d[p + 2] * .11;
+  // 紙的顏色：取最外圈的中間值
+  const edge = []; for (let x = 0; x < W; x += 4) edge.push(x * 4, ((H - 1) * W + x) * 4); for (let y = 0; y < H; y += 4) edge.push(y * W * 4, (y * W + W - 1) * 4);
+  edge.sort((a, b) => lum(a) - lum(b)); const m = edge[edge.length >> 1], paper = lum(m);
+  const bg = `rgb(${d[m]},${d[m + 1]},${d[m + 2]})`;
+  if (paper < 150) return { ...FULL, bg }; // 深色底的照片不裁
+  const rows = new Uint16Array(H), cols = new Uint16Array(W);
+  for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p += 4) if (lum(p) < paper - 38) { rows[y]++; cols[x]++; }
+  const ends = a => { let s = 0, e = a.length - 1; while (s < e && a[s] < 2) s++; while (e > s && a[e] < 2) e--; return [s, e + 1]; };
+  const [t, b] = ends(rows), [l, r] = ends(cols), pad = W * .012;
+  if (r - l < W * .1 || b - t < H * .04) return { ...FULL, bg };
+  const x0 = Math.max(0, l - pad), y0 = Math.max(0, t - pad), x1 = Math.min(W, r + pad), y1 = Math.min(H, b + pad);
+  return { x: x0 / W, y: y0 / H, w: (x1 - x0) / W, h: (y1 - y0) / H, bg };
 }
-function pageCanvas(i, w) {
-  const key = i + '@' + w, c = cur.cache;
-  if (!c.has(key)) {
-    const px = Math.min(w * dpr(), 3200);
-    const p = cur.doc.draw(i, px); p.catch(() => c.delete(key)); c.set(key, p);
-    if (c.size > 8) c.delete(c.keys().next().value);
+const isWide = () => stage.clientWidth > stage.clientHeight * 1.15;
+const perView = () => cur.sizes.length > 1 && isWide() ? 2 : 1;
+const redraw = () => { if (!cur) return; if (cur.s.type === 'chord') drawSong(); else if (cur.sizes) drawSheet(); };
+function shape(i) { // 裁切、轉向之後的寬高
+  const z = cur.sizes[i], c = vget('trim', true) ? cur.crops[i] : { ...FULL, bg: cur.crops[i].bg }, odd = vget('rot', 0) % 2;
+  const w = z.w * c.w, h = z.h * c.h; return { c, w: odd ? h : w, h: odd ? w : h };
+}
+function sheetCanvas(i, w, sh) {
+  const rot = vget('rot', 0), key = [i, w, rot, sh.c.w].join(), cache = cur.cache, doc = cur.doc, z = cur.sizes[i];
+  if (!cache.has(key)) {
+    const p = (async () => {
+      const show = (rot % 2 ? w * sh.h / sh.w : w) * Math.min(3, (devicePixelRatio || 1) * 1.3); // 裁切後那塊要有的像素
+      const src = await doc.draw(i, Math.min(show / sh.c.w, Math.sqrt(16e6 * z.w / z.h)));
+      const cw = src.width * sh.c.w, ch = src.height * sh.c.h, out = newCanvas(rot % 2 ? ch : cw, rot % 2 ? cw : ch), g = out.getContext('2d');
+      g.translate(out.width / 2, out.height / 2); g.rotate(rot * Math.PI / 2);
+      g.drawImage(src, src.width * sh.c.x, src.height * sh.c.y, cw, ch, -cw / 2, -ch / 2, cw, ch);
+      src.width = src.height = 1; return out;
+    })();
+    p.catch(() => cache.delete(key)); cache.set(key, p);
+    if (cache.size > 4) cache.delete(cache.keys().next().value);
   }
-  return c.get(key).then(v => { v.style.width = w + 'px'; v.style.height = Math.round(w * cur.sizes[i].h / cur.sizes[i].w) + 'px'; v.setAttribute('role', 'img'); v.setAttribute('aria-label', `第 ${i + 1} 頁`); return v; });
+  return cache.get(key);
 }
-function layout() {
-  if (!cur || !cur.sizes) return;
-  cur.io?.disconnect(); setCtl(); drawStaff();
-  cur.mode === 'page' ? drawPages() : drawRoll();
+// A3 這種橫的譜：全螢幕時請手機、平板自動轉成橫向，才會夠大
+let locked = false;
+function orient(wide) {
+  if (wide === locked || (wide && !isFull())) return;
+  locked = wide; try { wide ? screen.orientation.lock('landscape').catch(() => {}) : screen.orientation.unlock(); } catch {}
 }
-async function drawPages(atEnd) {
-  clearPage();
-  const me = cur, my = ++seq, two = isSpread();
-  if (two) me.page -= me.page % 2;
-  const list = [me.page, two && me.page + 1 < me.sizes.length ? me.page + 1 : -1].filter(i => i >= 0);
-  drawStaff(); vset('page', me.page);
-  const cs = await Promise.all(list.map(i => pageCanvas(i, fit(i))));
+async function drawSheet() {
+  const me = cur, my = ++seq, n = me.sizes.length, per = perView();
+  me.page -= me.page % per;
+  const list = [me.page, me.page + 1].slice(0, per).filter(i => i < n);
+  for (const i of list) me.crops[i] ||= await findCrop(me.doc, i);
   if (my !== seq || cur !== me) return;
-  const sp = el('div', 'spread'); sp.append(...cs); stage.replaceChildren(sp);
-  stage.scrollTop = atEnd ? stage.scrollHeight : 0;
-  for (const i of [me.page + list.length, me.page + list.length + 1, me.page - 1]) if (i >= 0 && i < me.sizes.length && (two || i !== me.page + 2)) pageCanvas(i, fit(i)).catch(() => {});
+  const sh = list.map(shape), ratio = sh.reduce((a, s) => a + s.w / s.h, 0);
+  const place = () => { const W = stage.clientWidth, H = stage.clientHeight, h = Math.min(H, W / ratio); return { W, H, h, w: h * ratio }; };
+  orient(per === 1 && ratio > 1.15);
+  stage.style.bottom = '0px'; let p = place();
+  // 不是全螢幕時，樂譜會碰到右下角標誌才縮到它上方
+  if (badge && (p.W + p.w) / 2 > badge.left && (p.H + p.h) / 2 > badge.top) { stage.style.bottom = badge.h + 'px'; p = place(); }
+  const cs = await Promise.all(list.map((i, k) => sheetCanvas(i, Math.floor(p.h * sh[k].w / sh[k].h), sh[k])));
+  if (my !== seq || cur !== me) return;
+  cs.forEach((c, k) => { c.style.height = Math.floor(p.h) + 'px'; c.style.width = Math.floor(p.h * sh[k].w / sh[k].h) + 'px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', me.s.title); });
+  const box = el('div', 'full'); box.style.background = sh[0].c.bg; box.append(...cs); stage.replaceChildren(box); stage.scrollTop = 0;
+  $('rPages').hidden = n <= per; $('rPages').textContent = `第 ${list.map(i => i + 1).join('、')} 頁，共 ${n} 頁，左右滑動換頁`;
 }
-function drawRoll() {
-  clearPage();
-  const me = cur; seq++;
-  const w = Math.min(stage.clientWidth, 1000), roll = el('div', 'roll');
-  const boxes = me.sizes.map((z, i) => { const d = el('div'); d.style.width = w + 'px'; d.style.height = Math.round(w * z.h / z.w) + 'px'; d.dataset.i = i; return d; });
-  roll.append(...boxes); stage.replaceChildren(roll);
-  me.io = new IntersectionObserver(es => es.forEach(async e => {
-    const d = e.target;
-    if (!e.isIntersecting) { d.replaceChildren(); return; }
-    const c = await pageCanvas(+d.dataset.i, w).catch(() => null);
-    if (cur === me && c && d.isConnected) d.replaceChildren(c);
-  }), { root: stage, rootMargin: '900px 0px' });
-  boxes.forEach(b => me.io.observe(b));
-  stage.scrollTop = boxes[me.page].offsetTop;
-}
-stage.addEventListener('scroll', () => {
-  if (cur?.mode !== 'scroll' || !cur.sizes) return;
-  const boxes = stage.firstChild.children; let p = 0;
-  for (let i = 0; i < boxes.length; i++) if (boxes[i].offsetTop <= stage.scrollTop + stage.clientHeight * .4) p = i;
-  if (p !== cur.page) { cur.page = p; vset('page', p); drawStaff(); }
-}, { passive: true });
-
+// 多頁的檔案才用得到：左右滑動，或藍牙踏板
 function turn(d) {
   if (!cur) return;
-  const room = d > 0 ? stage.scrollHeight - stage.clientHeight - stage.scrollTop : stage.scrollTop;
-  if (cur.mode !== 'page' || room > 8) { stage.scrollBy({ top: d * stage.clientHeight * .82, behavior: 'smooth' }); return; }
+  if (cur.s.type === 'chord') return stage.scrollBy({ top: d * stage.clientHeight * .8, behavior: 'smooth' });
   if (!cur.sizes) return;
-  const p = cur.page + d * (isSpread() ? 2 : 1);
-  if (p < 0 || p >= cur.sizes.length) return toast(d > 0 ? '最後一頁了' : '這是第一頁');
-  cur.page = p; drawPages(d < 0);
+  const p = cur.page + d * perView(); if (p < 0 || p >= cur.sizes.length) return;
+  cur.page = p; drawSheet();
 }
-function goPage(i) {
-  if (cur.mode === 'page') { cur.page = i; drawPages(); }
-  else { stage.scrollTop = stage.firstChild.children[i].offsetTop; }
-}
-
-// 頁碼做成五線譜：每一小節是一頁，音符停在目前這頁
-function drawStaff() {
-  const n = cur.sizes.length; $('staff').hidden = n < 2; if (n < 2) return;
-  const W = 600, y0 = 15, gap = 7, last = isSpread() ? Math.min(n, cur.page + 2) : cur.page + 1;
-  const x = i => 4 + (W - 8) * i / n; let s = '';
-  for (let i = 0; i < 5; i++) s += `<path d="M4 ${y0 + i * gap}H${W - 4}" stroke="#5B737E" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-  if (n <= 60) for (let i = 0; i <= n; i++) s += `<path d="M${x(i)} ${y0}v${gap * 4}" stroke="#5B737E" stroke-width="${i === n ? 3 : 1}" vector-effect="non-scaling-stroke"/>`;
-  const v = $('staffSvg'); v.setAttribute('viewBox', `0 0 ${W} 58`); v.setAttribute('preserveAspectRatio', 'none'); v.innerHTML = s;
-  let nt = $('note'); if (!nt) { nt = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); nt.id = 'note'; nt.setAttribute('viewBox', '0 0 24 40'); nt.innerHTML = '<ellipse cx="9" cy="33" rx="7" ry="5" transform="rotate(-20 9 33)" fill="#F0BE6A"/><path d="M15.4 31V5" stroke="#F0BE6A" stroke-width="2.2"/>'; nt.style.cssText = 'position:absolute;width:24px;height:40px;margin-left:-12px;pointer-events:none;stroke:none;transition:left .18s,top .18s'; $('staff').append(nt); }
-  const pc = (4 + (W - 8) * (cur.page + .5) / n) / W;
-  nt.style.left = `calc((100% - 62px) * ${pc})`; nt.style.top = (y0 + gap * [3, 2, 1, 2][cur.page % 4] - 33) + 'px';
-  $('staffIn').max = n; $('staffIn').value = cur.page + 1;
-  $('staffNo').textContent = (last > cur.page + 1 ? `${cur.page + 1}-${last}` : cur.page + 1) + ' / ' + n;
-}
-$('staffIn').oninput = e => goPage(e.target.value - 1);
-
 const zoomed = () => (visualViewport?.scale || 1) > 1.05;
-stage.onclick = e => {
-  if (!cur || zoomed()) return;
-  const x = e.clientX / innerWidth;
-  if (cur.scrolling) return toggleAuto();
-  if (cur.mode === 'page' && x < .3) turn(-1);
-  else if (cur.mode === 'page' && x > .7) turn(1);
-  else reader.classList.toggle('clean');
-};
+stage.onclick = () => { if (cur) reader.classList.toggle('clean'); };
 let t0;
 stage.addEventListener('touchstart', e => { t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
 stage.addEventListener('touchend', e => {
-  if (!t0 || !cur || cur.mode !== 'page' || zoomed()) return;
+  if (!t0 || !cur?.sizes || zoomed()) return;
   const dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y;
-  if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) {
-    if (cur.sizes) { stage.scrollTop = dx < 0 ? stage.scrollHeight : 0; turn(dx < 0 ? 1 : -1); }
-  }
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1);
 }, { passive: true });
-// 鍵盤與藍牙翻頁踏板
 addEventListener('keydown', e => {
   if (!cur || document.querySelector('dialog[open]') || /INPUT|BUTTON/.test(e.target.tagName) && /^( |Enter|Arrow)/.test(e.key)) return;
   const d = { PageDown: 1, ArrowRight: 1, ArrowDown: 1, ' ': 1, Enter: 1, PageUp: -1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
   if (d) { e.preventDefault(); turn(d); } else if (e.key === 'Escape') history.back();
 });
-let rz; addEventListener('resize', () => { if (!cur || zoomed()) return; clearTimeout(rz); rz = setTimeout(() => { if (cur?.sizes) { cur.cache.clear(); layout(); } }, 180); });
+let rz; addEventListener('resize', () => { if (!cur || zoomed()) return; clearTimeout(rz); rz = setTimeout(redraw, 120); });
 
-const setMode = m => { if (cur.mode === m || !cur.sizes) return; cur.mode = m; vset('mode', m); layout(); };
-$('mPage').onclick = () => { cur.scrolling = false; setMode('page'); }; $('mScroll').onclick = () => setMode('scroll');
-function toggleAuto() {
-  if (cur.mode === 'page') setMode('scroll');
-  cur.scrolling = !cur.scrolling; setCtl();
-  if (!cur.scrolling) return;
-  reader.classList.add('clean');
-  const me = cur; let last = performance.now(), pos = stage.scrollTop;
-  const step = now => {
-    if (cur !== me || !me.scrolling) return;
-    if (Math.abs(stage.scrollTop - pos) > 3) pos = stage.scrollTop; // 手動捲過就從新位置接著走
-    pos += vget('speed', 4) * 5 * Math.min(.1, (now - last) / 1000); last = now; stage.scrollTop = pos;
-    if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 1) { me.scrolling = false; return setCtl(); }
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-$('aPlay').onclick = toggleAuto;
-const speed = d => { vset('speed', Math.min(20, Math.max(1, vget('speed', 4) + d))); setCtl(); };
-$('aDn').onclick = () => speed(-1); $('aUp').onclick = () => speed(1);
-
+/* 和弦譜：自動挑字級和欄數，讓整首歌剛好放進一個畫面 */
 function drawSong() {
   const s = cur.s, song = parseSong(s.text), n = s.transpose || 0, k = keyInfo(s, song);
-  const flat = useFlats((k.root + n + 120) % 12, k.minor);
-  const keep = stage.scrollTop, box = el('div', 'song'), inner = el('div');
-  box.style.setProperty('--fs', vget('fs', innerWidth > 700 ? 21 : 17) + 'px');
+  const flat = useFlats((k.root + n + 120) % 12, k.minor), box = el('div', 'song'), inner = el('div');
+  while (song.length && song[song.length - 1].t === 'gap') song.pop();
   for (const l of song) {
     if (l.t === 'gap') inner.append(el('div', 'gap'));
     else if (l.t === 'sec') inner.append(el('div', 'sec', l.x));
@@ -792,12 +853,32 @@ function drawSong() {
       inner.append(d);
     }
   }
-  box.append(inner); stage.replaceChildren(box); stage.scrollTop = keep; setCtl(); setHead();
+  seq++; stage.style.bottom = '0px';
+  box.append(inner); stage.replaceChildren(box); fitSong(box, inner); setCtl(); setHead();
+}
+function fitSong(box, inner) {
+  const own = vget('size', 0), W = stage.clientWidth - 28, H = stage.clientHeight - 20, st = inner.style;
+  cur.size = own;
+  if (!own) {
+    box.className = 'song fit'; st.fontSize = '20px'; st.width = 'max-content';
+    const natural = inner.getBoundingClientRect().width / 20; // 最長一行是字級的幾倍
+    let best = { fs: 0 };
+    for (const n of [1, 2, 3]) {
+      const gap = 28, max = Math.min(40, (W - gap * (n - 1)) / n / natural);
+      if (max <= best.fs) break;
+      const fits = fs => { st.fontSize = fs + 'px'; const w = natural * fs + 1; st.width = w * n + gap * (n - 1) + 'px'; st.columns = n; st.columnGap = gap + 'px'; st.height = n > 1 ? H + 'px' : 'auto'; return n > 1 ? inner.scrollWidth <= inner.clientWidth + 2 && inner.scrollHeight <= H + 2 : inner.scrollHeight <= H; };
+      let lo = 8, hi = max; if (fits(hi)) lo = hi; else for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; fits(m) ? lo = m : hi = m; }
+      if (lo > best.fs + .3) best = { fs: lo, n, fits };
+    }
+    if (best.fs >= 12) { best.fits(best.fs); cur.size = best.fs; return; }
+    cur.size = 15; // 太長的歌放不進一個畫面，字改成看得清楚的大小
+  }
+  box.className = 'song'; st.cssText = ''; st.fontSize = cur.size + 'px';
 }
 const transpose = async d => { cur.s = scores.get(cur.s.id); let t = (cur.s.transpose || 0) + d; if (t > 11 || t < -11) t = 0; cur.s.transpose = t; drawSong(); await saveScore(cur.s); };
 $('tDn').onclick = () => transpose(-1); $('tUp').onclick = () => transpose(1);
-const fsize = d => { vset('fs', Math.min(40, Math.max(11, vget('fs', innerWidth > 700 ? 21 : 17) + d))); drawSong(); };
-$('fDn').onclick = () => fsize(-1.5); $('fUp').onclick = () => fsize(1.5);
+const fsize = d => { vset('size', Math.min(48, Math.max(10, Math.round(cur.size + d)))); drawSong(); };
+$('fDn').onclick = () => fsize(-2); $('fUp').onclick = () => fsize(2); $('fAuto').onclick = () => { vset('size', 0); drawSong(); };
 
 /* ───────── Google 雲端硬碟同步 ───────── */
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
