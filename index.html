@@ -35,7 +35,7 @@
   </div>
   <div class="cols">
     <nav id="folders" aria-label="資料夾"></nav>
-    <main><div id="grid"></div><div id="empty" hidden></div></main>
+    <main><div id="fbar" hidden><h2 id="fbName"></h2><button id="fbPut">放入樂譜</button><button id="fbRen">改名</button><button id="fbDel" class="danger">刪除</button></div><div id="grid"></div><div id="empty" hidden></div></main>
   </div>
   <button id="add" class="add"><svg><use href="#i-plus"/></svg>加入樂譜</button>
 </div>
@@ -76,9 +76,10 @@
   <div id="fItems"></div>
   <label>歌手或作曲者<input id="fArtist" autocomplete="off"></label>
   <div class="two">
-    <label>資料夾<input id="fFolder" list="folderList" placeholder="例如：敬拜、流行" autocomplete="off"></label><datalist id="folderList"></datalist>
+    <label>資料夾<select id="fFolder"></select></label>
     <label>種類<select id="fKind"><option>吉他譜</option><option>五線譜</option><option>簡譜</option><option>和弦譜</option><option>鋼琴譜</option><option>其他</option></select></label>
   </div>
+  <label id="fNewRow" hidden>新資料夾的名稱<input id="fNew" placeholder="例如：敬拜、流行" maxlength="30" autocomplete="off"></label>
   <label>調<select id="fKey"></select></label>
   <label id="fTextRow">和弦譜內容<textarea id="fText" rows="10" spellcheck="false" placeholder="C       G&#10;第一句歌詞&#10;或是 [C]第一句[G]歌詞"></textarea></label>
   <p class="err" id="fErr" hidden></p>
@@ -87,6 +88,16 @@
 
 <dialog id="dDel"><h2>刪除這份樂譜？</h2><p id="delMsg"></p>
   <div class="acts"><i></i><button data-close>留著</button><button id="delYes" class="danger">刪除</button></div></dialog>
+
+<dialog id="dFolder"><form method="dialog" id="folderForm"><h2 id="foHead"></h2>
+  <label>名稱<input id="foName" placeholder="例如：敬拜、流行" maxlength="30" autocomplete="off"></label><p class="err" id="foErr" hidden></p>
+  <div class="acts"><i></i><button type="button" data-close>取消</button><button class="main" type="submit" id="foSave"></button></div></form></dialog>
+
+<dialog id="dPut"><h2 id="puHead"></h2><div id="puList"></div>
+  <div class="acts"><i></i><button data-close>取消</button><button class="main" id="puSave">儲存</button></div></dialog>
+
+<dialog id="dFDel"><h2>刪除這個資料夾？</h2><p id="fdMsg"></p>
+  <div class="acts"><i></i><button data-close>留著</button><button id="fdYes" class="danger">刪除資料夾</button></div></dialog>
 
 <dialog id="dCloud"><h2>雲端同步</h2><div id="cloudBody"></div>
   <div class="acts"><button id="cOut" class="danger">登出</button><i></i><button data-close>關閉</button><button id="cGo" class="main"></button></div></dialog>

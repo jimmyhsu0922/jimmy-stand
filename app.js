@@ -42,7 +42,12 @@ async function saveScore(s, touched = true) {
   await put('scores', s.id, s);
   if (touched) queueSync();
 }
-const live = () => [...scores.values()].filter(s => !s.deleted);
+const live = () => [...scores.values()].filter(s => !s.deleted && s.type !== 'folder');
+// 資料夾也是一筆會同步的資料，所以空資料夾也留得住
+const folderRecs = n => [...scores.values()].filter(s => !s.deleted && s.type === 'folder' && (n == null || s.title === n));
+const folderNames = () => [...new Set([...folderRecs().map(f => f.title), ...live().map(s => s.folder)].filter(Boolean))].sort(collator.compare);
+const cleanName = n => n.trim().replace(/^\*+/, '').trim();
+const addFolder = n => folderRecs(n).length ? null : saveScore({ id: uid(), type: 'folder', title: n, files: [], addedAt: Date.now() });
 
 /* ───────── 開啟 PDF、圖片 ───────── */
 let pdfLib;
@@ -228,21 +233,22 @@ let folder = localStorage.folder || '*';
 $('sort').value = localStorage.sort || 'recent';
 function drawLib() {
   const all = live();
-  const names = [...new Set(all.map(s => s.folder).filter(Boolean))].sort(collator.compare);
+  const names = folderNames();
   const tabs = [['*', '全部', all.length]];
   if (all.some(s => s.fav)) tabs.push(['*fav', '最愛', all.filter(s => s.fav).length]);
   names.forEach(n => tabs.push([n, n, all.filter(s => s.folder === n).length]));
   const loose = all.filter(s => !s.folder).length;
   if (names.length && loose) tabs.push(['*none', '未分類', loose]);
   if (!tabs.some(t => t[0] === folder)) folder = '*';
-  $('folders').hidden = tabs.length < 2;
   $('folders').replaceChildren(...tabs.map(([id, n, c]) => {
     const b = el('button', '', n); b.append(el('small', '', c));
     if (id === folder) b.setAttribute('aria-current', 'true');
     b.onclick = () => { folder = id; localStorage.folder = id; drawLib(); };
     return b;
   }));
-  $('folderList').replaceChildren(...names.map(n => { const o = el('option'); o.value = n; return o; }));
+  const nf = el('button', 'newF', '＋ 新資料夾'); nf.onclick = () => folderForm(); $('folders').append(nf);
+  const inF = !folder.startsWith('*') && !$('q').value.trim();
+  $('fbar').hidden = !inF; $('fbName').textContent = inF ? folder : '';
 
   const q = $('q').value.trim().toLowerCase(), by = $('sort').value;
   const list = all.filter(s => (q || folder === '*' || (folder === '*fav' ? s.fav : folder === '*none' ? !s.folder : s.folder === folder))
@@ -254,7 +260,8 @@ function drawLib() {
   $('grid').replaceChildren(...list.map(card));
   const e = $('empty'); e.hidden = list.length > 0;
   if (!list.length) {
-    e.replaceChildren(el('b', '', all.length ? '這裡沒有符合的樂譜' : '還沒有樂譜'),
+    if (inF) e.replaceChildren(el('b', '', '這個資料夾還是空的'), el('span', '', all.length ? '按「放入樂譜」，把已經有的樂譜搬進來。' : '按「加入樂譜」，新的樂譜會直接放進這裡。'));
+    else e.replaceChildren(el('b', '', all.length ? '這裡沒有符合的樂譜' : '還沒有樂譜'),
       el('span', '', all.length ? '換個關鍵字，或選別的資料夾看看。' : '按「加入樂譜」，放上第一首想練的歌。'));
   }
   drawCloud();
@@ -276,6 +283,57 @@ function card(s) {
 }
 $('q').oninput = drawLib;
 $('sort').onchange = () => { localStorage.sort = $('sort').value; drawLib(); };
+
+/* ───────── 資料夾 ───────── */
+let renaming = '';
+function folderForm(old = '') {
+  renaming = old;
+  $('foHead').textContent = old ? '資料夾改名' : '新資料夾'; $('foSave').textContent = old ? '儲存' : '建立';
+  $('foName').value = old; $('foErr').hidden = true; $('dFolder').showModal(); $('foName').focus();
+}
+$('folderForm').onsubmit = async e => {
+  e.preventDefault();
+  const n = cleanName($('foName').value), bad = m => { $('foErr').textContent = m; $('foErr').hidden = false; };
+  if (!n) return bad('請填資料夾名稱。');
+  if (n !== renaming && folderNames().includes(n)) return bad('已經有同名的資料夾了，換個名稱試試。');
+  if (renaming && n !== renaming) {
+    for (const s of live()) if (s.folder === renaming) { s.folder = n; await saveScore(s); }
+    for (const f of folderRecs(renaming)) { f.title = n; await saveScore(f); }
+  }
+  await addFolder(n);
+  folder = localStorage.folder = n; $('q').value = ''; $('dFolder').close(); drawLib();
+  toast(renaming ? '已改名' : '已建立資料夾');
+};
+$('fbRen').onclick = () => folderForm(folder);
+$('fbDel').onclick = () => {
+  const n = live().filter(s => s.folder === folder).length;
+  $('fdMsg').textContent = n ? `「${folder}」裡的 ${n} 份樂譜不會被刪掉，會移到「未分類」。` : `「${folder}」是空的，不會影響任何樂譜。`;
+  $('dFDel').showModal();
+};
+$('fdYes').onclick = async () => {
+  const n = folder; $('dFDel').close();
+  for (const s of live()) if (s.folder === n) { s.folder = ''; await saveScore(s); }
+  for (const f of folderRecs(n)) await saveScore({ id: f.id, type: 'folder', deleted: true, files: [], updatedAt: f.updatedAt });
+  folder = localStorage.folder = '*'; drawLib(); toast('資料夾已刪除');
+};
+$('fbPut').onclick = () => {
+  const all = live().sort((a, b) => collator.compare(a.title, b.title));
+  if (!all.length) return $('add').click();
+  $('puHead').textContent = `放進「${folder}」`;
+  $('puList').replaceChildren(...all.map(s => {
+    const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = s.id; c.checked = s.folder === folder;
+    l.append(c, el('span', '', s.title), el('small', '', s.folder && s.folder !== folder ? '在「' + s.folder + '」' : s.artist || '')); return l;
+  }));
+  $('dPut').showModal();
+};
+$('puSave').onclick = async () => {
+  await addFolder(folder);
+  for (const c of $('puList').querySelectorAll('input')) {
+    const s = scores.get(c.value); if (!s || s.deleted || c.checked === (s.folder === folder)) continue;
+    s.folder = c.checked ? folder : ''; await saveScore(s);
+  }
+  $('dPut').close(); drawLib(); toast('已整理好');
+};
 
 /* ───────── 加入與編輯 ───────── */
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -342,7 +400,9 @@ function showForm(st) {
   $('fDel').hidden = !s; $('fErr').hidden = true;
   $('fMergeRow').hidden = imgs.length < 2; $('fMerge').checked = true;
   $('fArtist').value = s?.artist || '';
-  $('fFolder').value = s ? s.folder || '' : folder.startsWith('*') ? '' : folder;
+  $('fFolder').replaceChildren(new Option('不分類', ''), ...folderNames().map(n => new Option(n, 'f:' + n)), new Option('＋ 新資料夾…', 'new'));
+  const at = s ? s.folder : folder.startsWith('*') ? '' : folder;
+  $('fFolder').value = at ? 'f:' + at : ''; $('fNew').value = ''; $('fNewRow').hidden = true;
   $('fKind').value = s?.kind || (st.mode === 'text' ? '和弦譜' : localStorage.kind || '吉他譜');
   $('fKey').value = s?.key || '';
   $('fTextRow').hidden = st.mode !== 'text'; $('fText').value = st.text || '';
@@ -375,18 +435,21 @@ function drawItems() {
   items.filter(i => i.type !== 'image').forEach(it => titled(it, '另一份的歌名'));
 }
 $('fMerge').onchange = drawItems;
+$('fFolder').onchange = () => { $('fNewRow').hidden = $('fFolder').value !== 'new'; if (!$('fNewRow').hidden) $('fNew').focus(); };
 const editForm = s => showForm({ mode: s.type === 'chord' ? 'text' : 'edit', score: s, text: s.text, items: [{ title: s.title }] });
 
 function formError(m) { $('fErr').textContent = m; $('fErr').hidden = false; $('fErr').scrollIntoView({ block: 'nearest' }); $('fSave').disabled = false; }
 $('form').onsubmit = async e => {
   e.preventDefault();
   const st = formState, merge = !$('fMergeRow').hidden && $('fMerge').checked;
-  const common = { artist: $('fArtist').value.trim(), folder: $('fFolder').value.trim(), kind: $('fKind').value, key: $('fKey').value };
+  const common = { artist: $('fArtist').value.trim(), folder: $('fFolder').value === 'new' ? cleanName($('fNew').value) : $('fFolder').value.slice(2), kind: $('fKind').value, key: $('fKey').value };
   const text = $('fText').value;
   if ([...document.querySelectorAll('.ttl')].some(i => !i.value.trim())) return formError('請填歌名。');
+  if ($('fFolder').value === 'new' && !common.folder) return formError('請填新資料夾的名稱。');
   if (st.mode === 'text' && !text.trim()) return formError('請貼上和弦譜內容。');
   $('fSave').disabled = true;
   try {
+    if (common.folder) await addFolder(common.folder);
     if (st.score) {
       const s = scores.get(st.score.id);
       Object.assign(s, common, { title: st.items[0].title.trim() }); if (st.mode === 'text') s.text = text;
@@ -806,7 +869,7 @@ const when = t => { const d = new Date(t), hm = d.toLocaleTimeString('zh-TW', { 
 function drawCloud() {
   const n = Object.keys(dirty).length, b = $('cloud');
   const [c, t] = sync.busy ? ['busy', sync.text] : !CLIENT_ID ? ['', '設定雲端'] : sync.err ? ['bad', '同步有問題']
-    : n ? ['want', `${n} 份待同步`] : !cloud.lastSync ? ['want', '登入雲端'] : ['ok', when(cloud.lastSync) + ' 已同步'];
+    : n ? ['want', `${n} 項待同步`] : !cloud.lastSync ? ['want', '登入雲端'] : ['ok', when(cloud.lastSync) + ' 已同步'];
   b.className = 'cloud ' + c; $('cloudText').textContent = t;
 }
 function cloudDialog() {
@@ -819,7 +882,7 @@ function cloudDialog() {
   } else {
     if (cloud.email) p('帳號：' + cloud.email);
     p(cloud.lastSync ? '上次同步：' + when(cloud.lastSync) : '登入後，樂譜會存到你自己的 Google 雲端硬碟，放在「吉米的樂譜」資料夾。');
-    const n = Object.keys(dirty).length; if (n) p(`這台有 ${n} 份更動還沒同步。`);
+    const n = Object.keys(dirty).length; if (n) p(`這台有 ${n} 項更動還沒同步。`);
     if (sync.err) box.append(el('p', 'err', sync.err));
     if (cloud.lastSync && !token()) p('Google 的登入大約一小時會到期，按「同步」會再確認一次帳號。');
     $('cGo').textContent = cloud.email ? '同步' : '用 Google 登入'; $('cGo').disabled = sync.busy;
