@@ -655,14 +655,17 @@ const stage = $('stage'), reader = $('reader');
 const vset = (k, v) => { (view[cur.s.id] ||= {})[k] = v; put('kv', 'view', view); };
 const vget = (k, d) => view[cur.s.id]?.[k] ?? d;
 const isFull = () => document.fullscreenElement === reader;
+// 安裝到主畫面後，App 本身就是全螢幕，不必再用瀏覽器的全螢幕功能（那個每次都會跳提示）
+const mode = m => matchMedia(`(display-mode: ${m})`).matches;
+const appFull = () => mode('fullscreen') && !document.fullscreenElement, installed = () => mode('fullscreen') || mode('standalone');
 
 async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
 function goFull() { return reader.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }
 async function openReader(id) {
   const s = scores.get(id); if (!s) return;
   cur = { s, page: 0, cache: new Map(), crops: [], doc: null };
-  reader.hidden = false; reader.classList.add('clean'); stage.style.bottom = '0px';
-  if (!localStorage.fsOff) goFull();
+  reader.hidden = false; reader.classList.add('clean');
+  if (localStorage.fsOn && !appFull()) goFull();
   history.pushState({ reader: 1 }, '');
   document.querySelectorAll('.forFile').forEach(e => e.hidden = s.type === 'chord');
   document.querySelectorAll('.forChord').forEach(e => e.hidden = s.type !== 'chord');
@@ -709,13 +712,13 @@ function setCtl() {
   const t = cur.s.transpose || 0, n = localStorage.night === '1'; $('tVal').textContent = t > 0 ? '+' + t : t;
   $('night').setAttribute('aria-pressed', n); reader.classList.toggle('night', n);
   $('trim').setAttribute('aria-pressed', vget('trim', true)); $('rFull').setAttribute('aria-pressed', isFull());
-  $('fAuto').setAttribute('aria-pressed', !vget('size', 0));
+  $('fAuto').setAttribute('aria-pressed', !vget('size', 0)); $('rFull').hidden = appFull();
 }
 $('rFav').onclick = async () => { cur.s = scores.get(cur.s.id); cur.s.fav = !cur.s.fav; await saveScore(cur.s); setHead(); };
 $('rMore').onclick = () => editForm(cur.s);
 $('rFull').onclick = () => {
-  if (isFull()) { localStorage.fsOff = 1; stayOpen = true; document.exitFullscreen(); }
-  else { localStorage.removeItem('fsOff'); reader.requestFullscreen ? goFull() : toast('這個瀏覽器不支援全螢幕'); }
+  if (isFull()) { localStorage.removeItem('fsOn'); stayOpen = true; document.exitFullscreen(); }
+  else { localStorage.fsOn = 1; reader.requestFullscreen ? goFull() : toast('這個瀏覽器不支援全螢幕'); }
 };
 $('night').onclick = () => { localStorage.night = localStorage.night === '1' ? '' : '1'; setCtl(); };
 $('trim').onclick = () => { vset('trim', !vget('trim', true)); setCtl(); redraw(); };
@@ -788,7 +791,7 @@ function sheetCanvas(i, w, sh) {
 // A3 這種橫的譜：全螢幕時請手機、平板自動轉成橫向，才會夠大
 let locked = false;
 function orient(wide) {
-  if (wide === locked || (wide && !isFull())) return;
+  if (wide === locked || (wide && !isFull() && !installed())) return;
   locked = wide; try { wide ? screen.orientation.lock('landscape').catch(() => {}) : screen.orientation.unlock(); } catch {}
 }
 async function drawSheet() {
@@ -798,15 +801,15 @@ async function drawSheet() {
   for (const i of list) me.crops[i] ||= await findCrop(me.doc, i);
   if (my !== seq || cur !== me) return;
   const sh = list.map(shape), ratio = sh.reduce((a, s) => a + s.w / s.h, 0);
-  const place = () => { const W = stage.clientWidth, H = stage.clientHeight, h = Math.min(H, W / ratio); return { W, H, h, w: h * ratio }; };
+  let inset = 0; const place = () => { const W = stage.clientWidth, H = stage.clientHeight - inset, h = Math.min(H, W / ratio); return { W, H, h, w: h * ratio }; };
   orient(per === 1 && ratio > 1.15);
-  stage.style.bottom = '0px'; let p = place();
-  // 不是全螢幕時，樂譜會碰到右下角標誌才縮到它上方
-  if (badge && (p.W + p.w) / 2 > badge.left && (p.H + p.h) / 2 > badge.top) { stage.style.bottom = badge.h + 'px'; p = place(); }
+  let p = place();
+  // 樂譜會碰到右下角標誌時，才縮到它上方
+  if (badge && (p.W + p.w) / 2 > badge.left && (p.H + p.h) / 2 > badge.top) { inset = badge.h; p = place(); }
   const cs = await Promise.all(list.map((i, k) => sheetCanvas(i, Math.floor(p.h * sh[k].w / sh[k].h), sh[k])));
   if (my !== seq || cur !== me) return;
   cs.forEach((c, k) => { c.style.height = Math.floor(p.h) + 'px'; c.style.width = Math.floor(p.h * sh[k].w / sh[k].h) + 'px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', me.s.title); });
-  const box = el('div', 'full'); box.style.background = sh[0].c.bg; box.append(...cs); stage.replaceChildren(box); stage.scrollTop = 0;
+  const box = el('div', 'full'); box.style.background = sh[0].c.bg; box.style.paddingBottom = inset + 'px'; box.append(...cs); stage.replaceChildren(box); stage.scrollTop = 0;
   $('rPages').hidden = n <= per; $('rPages').textContent = `第 ${list.map(i => i + 1).join('、')} 頁，共 ${n} 頁，左右滑動換頁`;
 }
 // 多頁的檔案才用得到：左右滑動，或藍牙踏板
@@ -853,11 +856,11 @@ function drawSong() {
       inner.append(d);
     }
   }
-  seq++; stage.style.bottom = '0px';
+  seq++;
   box.append(inner); stage.replaceChildren(box); fitSong(box, inner); setCtl(); setHead();
 }
 function fitSong(box, inner) {
-  const own = vget('size', 0), W = stage.clientWidth - 28, H = stage.clientHeight - 20, st = inner.style;
+  const own = vget('size', 0), W = stage.clientWidth - 28, H = stage.clientHeight - 20 - (badge ? badge.h : 0), st = inner.style;
   cur.size = own;
   if (!own) {
     box.className = 'song fit'; st.fontSize = '20px'; st.width = 'max-content';
