@@ -21,6 +21,9 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 18V6.5a1 1 0 0 1 1-1H9l2 2.2h8.5a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5v.01M4.5 12v.01M4.5 17.5v.01"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5L4.5 9l4 4M5 9h9.5a5 5 0 0 1 0 10H9"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15.5 5l4 4-4 4M19 9H9.5a5 5 0 0 0 0 10H15"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 6.5h9M4 11.5h9M4 16.5h5M17 17V6l3.5 2"/><circle cx="14.7" cy="17" r="2.3"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.8 5.4-.7z"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.2 3.4 3.4 0 0 1-.4 6.8z"/></symbol>
@@ -40,30 +43,42 @@
   </div>
   <div class="cols">
     <nav id="folders" aria-label="資料夾"></nav>
-    <main><div id="grid"></div><div id="empty" hidden></div></main>
+    <main><div id="setHead" hidden><button id="stBack" class="ic" aria-label="回到敬拜歌曲"><svg><use href="#i-back"/></svg></button><h2 id="stName"></h2><button id="stMenu" class="ic" aria-label="這次敬拜的設定"><svg><use href="#i-lines"/></svg></button></div><div id="grid"></div><div id="empty" hidden></div></main>
   </div>
-  <button id="add" class="add"><svg><use href="#i-plus"/></svg>加入樂譜</button>
-  <div id="pickBar" hidden role="toolbar" aria-label="已選取的樂譜"><button id="pkNo">取消</button><b id="pkN" aria-live="polite"></b><button id="pkAll">全選</button><button id="pkName">抓歌名</button><button id="pkMove" class="main">移動</button></div>
+  <button id="add" class="add"><svg><use href="#i-plus"/></svg><span id="addText">加入樂譜</span></button>
+  <div id="pickBar" hidden role="toolbar" aria-label="已選取的樂譜"><button id="pkNo">取消</button><b id="pkN" aria-live="polite"></b><button id="pkAll">全選</button><button id="pkName">抓歌名</button><button id="pkOut" class="danger" hidden>移出</button><button id="pkMove" class="main">放到…</button></div>
 </div>
 
 <div id="reader" hidden>
   <div id="stage" tabindex="-1"></div>
+  <button id="rBack" aria-label="返回"><svg><use href="#i-back"/></svg></button>
   <div class="bar">
     <div class="rh">
-      <button id="rBack" class="ic" aria-label="回到樂譜列表"><svg><use href="#i-back"/></svg></button>
       <div class="rt"><b id="rTitle"></b><span id="rArtist"></span></div>
       <button id="rFav" class="ic" aria-label="加入最愛"><svg><use href="#i-star"/></svg></button>
+      <button id="note" class="forFile">筆記</button>
       <button id="rMore">編輯</button>
     </div>
-    <p id="rPages" hidden></p>
+    <div id="rSet" class="rRow" hidden><button id="sPrev">上一首</button><span id="sNo"></span><button id="sNext">下一首</button></div>
+    <div id="rPages" class="rRow" hidden><button id="rPrev">上一頁</button><span id="rNo"></span><button id="rNext">下一頁</button></div>
     <div class="ctl">
       <span class="grp forChord"><button id="tDn" aria-label="降半音">♭</button><output id="tVal"></output><button id="tUp" aria-label="升半音">♯</button></span>
       <span class="grp forChord"><button id="fDn" aria-label="字縮小">小</button><button id="fAuto">剛好</button><button id="fUp" aria-label="字放大">大</button></span>
-      <span class="grp forFile"><button id="trim">裁掉白邊</button><button id="turn">轉向</button></span>
-      <span class="grp"><button id="night">夜間</button><button id="rFull">全螢幕</button></span>
+      <span class="grp forFile"><button id="a3" title="把 A3 拆成兩頁">A3</button><button id="trim">裁掉白邊</button><button id="turn">轉向</button></span>
+      <span class="grp"><button id="inkShow" hidden>隱藏筆記</button><button id="night">夜間</button><button id="rFull">全螢幕</button></span>
     </div>
   </div>
+  <div id="noteBar" hidden role="toolbar" aria-label="筆記工具">
+    <div class="nr"><span class="grp"><button data-tool="pen">筆</button><button data-tool="hi">螢光筆</button><button data-tool="text">打字</button><button data-tool="erase">橡皮擦</button></span><button id="nDone" class="main">完成</button></div>
+    <div class="nr"><span id="nColors" role="radiogroup" aria-label="顏色"></span><button id="nSize"><i></i></button><button id="nClear" class="danger" hidden>全部清除</button><b></b>
+      <button id="nUndo" class="ic" aria-label="復原"><svg><use href="#i-undo"/></svg></button><button id="nRedo" class="ic" aria-label="重做"><svg><use href="#i-redo"/></svg></button></div>
+    <div class="nr mid" id="nPages" hidden><button id="nPrev">上一頁</button><span id="nNo"></span><button id="nNext">下一頁</button></div>
+  </div>
 </div>
+
+<dialog id="dText"><form method="dialog" id="textForm"><h2 id="txHead"></h2>
+  <label>文字<textarea id="txIn" rows="2" placeholder="例如：漸強、Capo 2、這裡慢一點"></textarea></label>
+  <div class="acts"><i></i><button type="button" data-close>取消</button><button class="main" type="submit" id="txGo"></button></div></form></dialog>
 
 <dialog id="dAdd">
   <h2>加入樂譜</h2>
@@ -86,6 +101,7 @@
   <label id="fNewRow" hidden>新資料夾的名稱<input id="fNew" placeholder="例如：敬拜、流行" maxlength="30" autocomplete="off"></label>
   <label>調<select id="fKey"></select></label>
   <label id="fTextRow">和弦譜內容<textarea id="fText" rows="10" spellcheck="false" placeholder="C       G&#10;第一句歌詞&#10;或是 [C]第一句[G]歌詞"></textarea></label>
+  <button type="button" class="pick" id="fNote"><b>寫筆記</b><span>直接用手指或觸控筆寫在樂譜上</span></button>
   <p class="err" id="fErr" hidden></p>
   <div class="acts"><button type="button" id="fDel" class="danger">刪除</button><i></i><button type="button" data-close>取消</button><button id="fSave" class="main" type="submit"></button></div>
 </form></dialog>
@@ -105,9 +121,30 @@
 <dialog id="dPut"><h2 id="puHead"></h2><div id="puList"></div>
   <div class="acts"><i></i><button data-close>取消</button><button class="main" id="puSave">儲存</button></div></dialog>
 
-<dialog id="dMove"><h2 id="mvHead"></h2><div id="mvList"></div>
+<dialog id="dMove"><h2 id="mvHead"></h2><div class="mvAll"><p class="fmLab">加入敬拜歌曲（歌還是留在原本的資料夾）</p><div id="mvSets" class="mvL"></div>
+  <p class="fmLab">搬到資料夾</p><div id="mvList" class="mvL"></div></div>
   <form id="mvForm" class="mvNew"><input id="mvNew" placeholder="或輸入新資料夾名稱" aria-label="新資料夾名稱" maxlength="30" autocomplete="off"><button type="submit">建立並移入</button></form>
   <div class="acts"><i></i><button data-close>取消</button></div></dialog>
+
+<dialog id="dSet"><form method="dialog" id="setForm"><h2 id="seHead" tabindex="-1" autofocus></h2>
+  <label>日期<input type="date" id="seDate"></label>
+  <label>名稱<input id="seName" maxlength="40" autocomplete="off"></label><p class="err" id="seErr" hidden></p>
+  <div class="acts"><i></i><button type="button" data-close>取消</button><button class="main" type="submit" id="seGo"></button></div></form></dialog>
+
+<dialog id="dSetMenu"><h2 id="smName"></h2>
+  <div class="fmList"><button id="smAdd">加歌</button><button id="smOrder">排順序</button><button id="smRen">改日期或名稱</button><button id="smCopy">複製成新的一次</button></div>
+  <div class="acts"><button id="smDel" class="danger">刪除</button><i></i><button data-close>完成</button></div></dialog>
+
+<dialog id="dSetDel"><h2>刪除這次的敬拜歌曲？</h2><p id="sdMsg"></p>
+  <div class="acts"><i></i><button data-close>留著</button><button id="sdYes" class="danger">刪除</button></div></dialog>
+
+<dialog id="dSongs"><h2 id="sgHead" tabindex="-1" autofocus></h2>
+  <label class="search"><svg><use href="#i-search"/></svg><input id="sgQ" type="search" placeholder="找歌名、歌手" aria-label="搜尋樂譜"></label>
+  <div id="sgList"></div>
+  <div class="acts"><button id="sgNew">匯入新的</button><i></i><button data-close>取消</button><button class="main" id="sgSave"></button></div></dialog>
+
+<dialog id="dOrder"><h2>排順序</h2><div id="orList"></div>
+  <div class="acts"><i></i><button data-close>取消</button><button class="main" id="orSave">儲存</button></div></dialog>
 
 <dialog id="dNames"><h2 tabindex="-1" autofocus>從樂譜抓歌名</h2><p class="tip" id="nmTip"></p><div id="nmList"></div>
   <div class="acts"><i></i><button data-close>取消</button><button class="main" id="nmSave">儲存</button></div></dialog>

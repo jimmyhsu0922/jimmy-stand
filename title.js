@@ -4,7 +4,7 @@ let worker, toTrad, idle;
 async function ready() {
   worker ||= (async () => {
     const m = await import(CDN + 'tesseract.js@7.0.0/dist/tesseract.esm.min.js'), T = m.default || m;
-    const w = await T.createWorker(['chi_sim', 'chi_tra', 'eng'], 1, {
+    const w = await T.createWorker(['chi_tra', 'chi_sim', 'eng'], 1, {
       workerPath: CDN + 'tesseract.js@7.0.0/dist/worker.min.js', corePath: CDN + 'tesseract.js-core@7.0.0' });
     await w.setParameters({ tessedit_pageseg_mode: '7', user_defined_dpi: '300' });
     return w;
@@ -27,6 +27,8 @@ export async function tidy(raw) {
   t = t.replace(/([(（《「]) /g, '$1').replace(/ ([)）》」])/g, '$1').replace(/([\u3400-\u9fff]) ([(（《「])/g, '$1$2');
   return HAN.test(t) ? trad(t) : t;
 }
+// 「啟程《十年復刻版》」只留歌名；整個都在書名號裡的就拿掉書名號
+export const shorten = t => t.replace(/^(.*[\u3400-\u9fffA-Za-z].*?)\s*[《〈<«].*$/, '$1').replace(/^[《〈«](.+?)[》〉»]?$/, '$1').trim();
 export const looksTitle = t => (HAN.test(t) || (t.match(/[A-Za-z]/g) || []).length >= 3) && !/^(key|capo|tempo|page|1\s*=|詞|曲|詞曲|作詞|作曲)/i.test(t) && t.length <= 60;
 
 // 找出最上面、最大、最靠中間的那一行字
@@ -51,7 +53,7 @@ export function blocks(src) {
     out.push({ x0, x1: x1 + 1, y0, y1: y1 + 1 });
   }
   // 第一條橫跨整頁的線就是樂譜開始的地方，下面不用看
-  const staff = Math.min(H, ...out.filter(b => b.x1 - b.x0 > W * .72).map(b => b.y0));
+  const staff = Math.min(H, ...out.filter(b => b.x1 - b.x0 > W * .72 && b.y1 - b.y0 < H * .5 && b.y0 > H * .06).map(b => b.y0));
   let bs = out.filter(b => b.y1 - b.y0 >= 5 && b.y0 < staff);
   bs.sort((a, b) => a.x0 - b.x0);
   for (let again = true; again;) { // 同一行、差不多高、離得不遠的合起來
@@ -59,7 +61,7 @@ export function blocks(src) {
     outer: for (let i = 0; i < bs.length; i++) for (let j = 0; j < bs.length; j++) {
       if (i === j) continue; const a = bs[i], b = bs[j], ha = a.y1 - a.y0, hb = b.y1 - b.y0, h = Math.max(ha, hb);
       const over = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0), gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
-      if (over > Math.min(ha, hb) * .6 && Math.min(ha, hb) > h * .45 && gap < h * 1.5 && gap > -h) {
+      if (over > Math.min(ha, hb) * .6 && Math.min(ha, hb) > h * .45 && gap < h * (Math.min(ha, hb) > h * .7 ? 2.6 : 1.5) && gap > -h) {
         bs[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1) }; bs.splice(j, 1); again = true; break outer;
       }
     }
@@ -79,7 +81,7 @@ export async function readTitle(src) {
   for (const b of blocks(src).slice(0, 4)) {
     // 用幾種大小各讀一次，選最有把握的
     let data = null;
-    for (const [px, margin] of [[60, .35], [40, .5], [84, .25]]) {
+    for (const [px, margin] of [[60, .35], [40, .5], [32, .5]]) {
       const pad = b.h * margin, k = px / b.h, c = document.createElement('canvas');
       c.width = Math.round((b.w + pad * 2) * k); c.height = Math.round((b.h + pad * 2) * k);
       if (c.width > 3000) continue;
@@ -88,7 +90,7 @@ export async function readTitle(src) {
       const r = (await limit(w.recognize(c.toDataURL('image/png')), 25000)).data; if (!data || r.confidence > data.confidence) data = r;
     }
     if (!data) continue;
-    const t = await tidy(data.text);
+    const t = shorten(await tidy(data.text));
     if (!looksTitle(t) || data.confidence < 45) continue;
     const s = b.score * (.5 + data.confidence / 200);
     if (!best || s > best.s) best = { t, s, conf: data.confidence };

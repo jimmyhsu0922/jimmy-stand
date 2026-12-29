@@ -44,10 +44,10 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 #fmColors button[aria-checked=true]::before{outline:3px solid var(--text);outline-offset:3px}
 .mvF{display:flex;align-items:center}.mvF svg{width:20px;height:20px;margin-right:9px;color:var(--fc,var(--dim));fill:var(--fc,none)}
 #puList{max-height:55dvh;overflow:auto;margin:0 -6px;padding:0 6px}
-#puList label{display:flex;align-items:center;gap:12px;min-height:52px;margin:0;color:var(--text);font-size:16px;border-bottom:1px solid var(--ink3)}
-#puList input{width:21px;height:21px;accent-color:var(--lamp);flex:none}
-#puList span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#puList small{color:var(--dim);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#puList label,#sgList label{display:flex;align-items:center;gap:12px;min-height:52px;margin:0;color:var(--text);font-size:16px;border-bottom:1px solid var(--ink3)}
+#puList input,#sgList input{width:21px;height:21px;accent-color:var(--lamp);flex:none}
+#puList span,#sgList span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#puList small,#sgList small{color:var(--dim);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 16px}
 .sc{position:relative;min-width:0}
 .sc .open{display:block;width:100%;padding:0;text-align:left;border-radius:2px}
@@ -59,6 +59,24 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 .by{display:block;color:var(--dim);font-size:14px;line-height:1.45;margin-right:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .star{color:var(--lamp)}
 .sc .more{position:absolute;right:-8px;bottom:0;top:auto;padding:0;width:40px;min-height:0;height:44px;color:var(--dim);display:grid;place-items:center}
+/* 敬拜歌曲 */
+#setHead{display:flex;align-items:center;margin:0 -8px 12px -12px}
+#setHead h2{flex:1;min-width:0;margin:0;font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folders .sets{display:flex;align-items:center;flex:none}.sets svg{width:20px;height:20px;margin-right:6px}
+.atSets #sort,.atSets #look,.inSet #sort{display:none}
+#grid.sets{display:block}
+.st{display:flex;align-items:center;border-bottom:1px solid var(--ink3)}
+.st .go{flex:1;min-width:0;text-align:left;padding:12px 4px;min-height:72px}
+.st b{display:block;font:700 19px/1.4 var(--hand)}
+.st span{display:block;color:var(--dim);font-size:14px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.no{color:var(--lamp);margin-right:.35em}
+#sgList{height:46dvh;overflow:auto;margin:6px -6px 0;padding:0 6px}
+#dSongs .acts button{white-space:nowrap}
+#dSongs .search{display:flex;margin:0}#dSongs .search input{margin:0;background:none;border:0;padding:0}
+.or{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--ink3)}
+.or span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.or button{padding:0;width:44px;flex:none;color:var(--lamp);font-size:19px}.or button:disabled{opacity:.25}.or .danger{color:var(--red);font-size:15px;width:52px}
+#orList{max-height:58dvh;overflow:auto}
 /* 只有名稱 */
 #look{padding:0;width:44px;flex:none;display:grid;place-items:center;color:var(--dim);margin-right:-10px}
 #grid.list{grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:0 28px}
@@ -86,9 +104,9 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 #nmList{max-height:56dvh;overflow:auto;margin:0 -4px;padding:0 4px}
 #pickBar button{padding:0 10px;white-space:nowrap}
 @media(max-width:819px){#pickBar b{flex:1}}
-#mvList{max-height:46dvh;overflow:auto;margin-bottom:12px}
-#mvList button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:0 6px;text-align:left;border-bottom:1px solid var(--ink3);border-radius:0}
-#mvList small{color:var(--dim)}
+.mvAll{max-height:54dvh;overflow:auto;margin-bottom:12px}.mvAll .fmLab{margin:4px 6px 0}.mvL+.fmLab{margin-top:18px}
+.mvL button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:0 6px;text-align:left;border-bottom:1px solid var(--ink3);border-radius:0}
+.mvL small{color:var(--dim)}
 .mvNew{display:flex;gap:8px}
 .mvNew input{flex:1;min-width:0;background:var(--ink);border:1px solid var(--ink3);border-radius:8px;min-height:46px;padding:8px 11px}
 .mvNew button{color:var(--lamp);padding:0 8px;white-space:nowrap}
@@ -102,6 +120,7 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
   #folders button{text-align:left;white-space:normal;display:flex;justify-content:space-between;align-items:center}
   #folders .ftab .fn{flex:1;min-width:0;justify-content:flex-start}.ftab .fn small{margin-left:auto!important;padding-left:8px}
   #folders>button:not(.newF){padding-right:42px}
+  #folders .sets{justify-content:flex-start}#folders .sets small{margin-left:auto}
   #folders .fn[aria-current]::after,#folders button[aria-current]::after{left:0!important;right:auto!important;width:2px;height:22px;bottom:11px}
   #grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:30px 22px}
 }
@@ -115,8 +134,12 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 .msg{height:100%;display:grid;place-content:center;text-align:center;padding:30px;color:var(--dim)}
 .bar{position:absolute;left:0;right:0;bottom:0;background:rgba(23,35,44,.97);border-top:1px solid var(--ink3);transition:transform .18s;z-index:2;padding:4px 10px max(10px,env(safe-area-inset-bottom),calc(var(--badge,0px) + 4px))}
 .clean .bar{transform:translateY(101%);visibility:hidden;transition:transform .18s,visibility 0s .18s}
-.rh{display:flex;align-items:center;max-width:760px;margin:auto}
-#rPages{margin:0 0 6px;text-align:center;color:var(--dim);font-size:14px}
+#rBack{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:46px;height:46px;padding:0;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.82);color:#1C2A32;box-shadow:0 0 0 1px rgba(28,42,50,.16);transition:opacity .18s}
+.night #rBack{background:rgba(33,49,60,.9);color:var(--text);box-shadow:0 0 0 1px var(--ink3)}
+.clean.tight #rBack,.noting #rBack{opacity:0;visibility:hidden}
+.rh{padding-left:8px;display:flex;align-items:center;max-width:760px;margin:auto}
+#reader .rRow{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 4px;color:var(--dim);font-size:15px}
+#reader .rRow button{color:var(--lamp)}#reader .rRow button:disabled{color:var(--ink3)}
 .ic{padding:0;width:46px;display:grid;place-items:center;flex:none}
 .on{color:var(--lamp)}#rFav.on svg{fill:currentColor}
 .rt{flex:1;min-width:0;line-height:1.3}
@@ -125,8 +148,26 @@ h1{font:700 30px/1.3 var(--hand);margin:0;letter-spacing:.04em}
 .ctl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 12px}
 .grp{display:flex;align-items:center;border:1px solid var(--ink3);border-radius:8px;overflow:hidden}
 .grp button{padding:0 13px;min-width:44px;border-radius:0}
+.grp button+button{border-left:1px solid var(--ink3)}
 .grp button[aria-pressed=true]{background:var(--lamp);color:#22190a;font-weight:700}
 .grp output{min-width:2.2em;text-align:center;font-variant-numeric:tabular-nums;color:var(--lamp)}
+
+/* 筆記 */
+.full{position:relative;transform-origin:0 0}
+.ink{position:absolute!important;left:0;top:0;pointer-events:none;mix-blend-mode:multiply}
+.noting #stage{touch-action:none;overflow:hidden;cursor:crosshair;-webkit-user-select:none;user-select:none}
+#noteBar{position:absolute;left:0;right:0;bottom:0;z-index:3;background:rgba(23,35,44,.98);border-top:1px solid var(--ink3);padding:8px 10px max(8px,env(safe-area-inset-bottom),calc(var(--badge,0px) + 4px))}
+.nr{display:flex;align-items:center;max-width:620px;margin:auto;gap:4px}
+.nr+.nr{margin-top:4px}
+.nr>.main{margin-left:auto}.nr b{flex:1}.nr.mid{justify-content:center;color:var(--dim)}.nr.mid button{color:var(--lamp)}
+.nr button:disabled{opacity:.35}
+.nr .grp button{padding:0 11px;min-width:42px}
+#nColors{display:flex}
+#nColors button{width:39px;min-width:0;padding:0;display:grid;place-items:center}
+#nColors button::before{content:"";width:24px;height:24px;border-radius:50%;background:var(--c);border:2px solid #ffffff70}
+#nColors button[aria-checked=true]::before{outline:2.5px solid var(--text);outline-offset:2px}
+#nSize{width:46px;padding:0;display:grid;place-items:center}
+#nSize i{width:var(--d);height:var(--d);border-radius:50%;background:var(--text)}
 
 /* 和弦譜 */
 .song{background:var(--paper);color:#1C2A32;min-height:100%;padding:14px 14px 40vh;line-height:1.4}
