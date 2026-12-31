@@ -24,6 +24,13 @@
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5L4.5 9l4 4M5 9h9.5a5 5 0 0 1 0 10H9"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15.5 5l4 4-4 4M19 9H9.5a5 5 0 0 0 0 10H15"/></symbol>
   <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 6.5h9M4 11.5h9M4 16.5h5M17 17V6l3.5 2"/><circle cx="14.7" cy="17" r="2.3"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></symbol>
+  <symbol id="i-pages" viewBox="0 0 24 24"><path d="M4 4h10v13H4zM17.5 7.5V20.5H8M9 8v5M6.5 10.5h5"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M6 3.5h9l3.5 3.5V20.5H6zM9 11h6.5M9 14h6.5M9 17h4"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M9 3v7.5a3 3 0 0 0 6 0V3M12 13.5V21"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.8 5.4-.7z"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.2 3.4 3.4 0 0 1-.4 6.8z"/></symbol>
@@ -36,16 +43,19 @@
     <h1>吉米的樂譜</h1>
     <button id="cloud" class="cloud"><svg><use href="#i-cloud"/></svg><span id="cloudText"></span></button>
   </header>
+  <section id="tuner" aria-label="調音器" hidden></section>
   <div class="tools">
-    <label class="search"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="找歌名、歌手" aria-label="搜尋樂譜" enterkeyhint="search"></label>
-    <select id="sort" aria-label="排序方式"><option value="recent">最近看過</option><option value="added">最近加入</option><option value="title">歌名</option><option value="artist">歌手</option></select>
+    <label class="search"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="找歌名、歌手" aria-label="搜尋樂譜" enterkeyhint="search" autocomplete="off"><button id="qClear" type="button" aria-label="清除搜尋" hidden><svg><use href="#i-x"/></svg></button></label>
+    <select id="sort" aria-label="排序方式"><option value="added">最近加入</option><option value="recent">最近點開</option><option value="title">歌名</option><option value="artist">歌手</option></select>
     <button id="look"><svg><use id="lookIc" href="#i-list"/></svg></button>
   </div>
+  <div id="qHist" hidden><div class="qh"><span>搜尋紀錄</span><button id="qWipe">全部清除</button></div><div id="qList"></div></div>
   <div class="cols">
     <nav id="folders" aria-label="資料夾"></nav>
     <main><div id="setHead" hidden><button id="stBack" class="ic" aria-label="回到敬拜歌曲"><svg><use href="#i-back"/></svg></button><h2 id="stName"></h2><button id="stMenu" class="ic" aria-label="這次敬拜的設定"><svg><use href="#i-lines"/></svg></button></div><div id="grid"></div><div id="empty" hidden></div></main>
   </div>
   <button id="add" class="add"><svg><use href="#i-plus"/></svg><span id="addText">加入樂譜</span></button>
+  <nav id="tabs" aria-label="主選單"><button data-tab="lib"><svg><use href="#i-sheet"/></svg>樂譜</button><button data-tab="sets" class="sets"><svg><use href="#i-set"/></svg>敬拜歌曲</button><button data-tab="tuner"><svg><use href="#i-tune"/></svg>調音器</button></nav>
   <div id="pickBar" hidden role="toolbar" aria-label="已選取的樂譜"><button id="pkNo">取消</button><b id="pkN" aria-live="polite"></b><button id="pkAll">全選</button><button id="pkName">抓歌名</button><button id="pkOut" class="danger" hidden>移出</button><button id="pkMove" class="main">放到…</button></div>
 </div>
 
@@ -62,19 +72,44 @@
     <div id="rSet" class="rRow" hidden><button id="sPrev">上一首</button><span id="sNo"></span><button id="sNext">下一首</button></div>
     <div id="rPages" class="rRow" hidden><button id="rPrev">上一頁</button><span id="rNo"></span><button id="rNext">下一頁</button></div>
     <div class="ctl">
-      <span class="grp forChord"><button id="tDn" aria-label="降半音">♭</button><output id="tVal"></output><button id="tUp" aria-label="升半音">♯</button></span>
+      <span class="grp"><button id="tDn" aria-label="和弦降半音">♭</button><button id="tVal" aria-label="現在的調，點一下回到原調"></button><button id="tUp" aria-label="和弦升半音">♯</button></span>
       <span class="grp forChord"><button id="fDn" aria-label="字縮小">小</button><button id="fAuto">剛好</button><button id="fUp" aria-label="字放大">大</button></span>
+      <span class="grp forFile"><button id="tCheck" hidden>檢查和弦</button></span>
       <span class="grp forFile"><button id="a3" title="把 A3 拆成兩頁">A3</button><button id="trim">裁掉白邊</button><button id="turn">轉向</button></span>
       <span class="grp"><button id="inkShow" hidden>隱藏筆記</button><button id="night">夜間</button><button id="rFull">全螢幕</button></span>
     </div>
   </div>
-  <div id="noteBar" hidden role="toolbar" aria-label="筆記工具">
+  <div id="cropBox" hidden><div id="cropRect"><i data-h="n"></i><i data-h="s"></i><i data-h="w"></i><i data-h="e"></i><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+  <div id="cropBar" class="tbar" hidden role="toolbar" aria-label="框出範圍">
+    <p>拖四個角或四邊，框住要留下的部分</p>
+    <div class="nr mid" id="cPages" hidden><button id="cPrev">上一頁</button><span id="cNo"></span><button id="cNext">下一頁</button></div>
+    <div class="nr"><button id="cAuto">自動</button><button id="cFull">整頁</button><b></b><button id="cNoBtn">取消</button><button id="cDone" class="main">完成</button></div>
+  </div>
+  <div id="checkBox" hidden></div>
+  <div id="checkBar" class="tbar" hidden role="toolbar" aria-label="檢查和弦">
+    <p id="ckText" role="status"></p>
+    <div class="nr mid" id="kPages" hidden><button id="kPrev">上一頁</button><span id="kNo"></span><button id="kNext">下一頁</button></div>
+    <div class="nr"><button id="kNoBtn">取消</button><b></b><button id="kDone" class="main">完成</button></div>
+  </div>
+  <div id="noteBar" class="tbar" hidden role="toolbar" aria-label="筆記工具">
     <div class="nr"><span class="grp"><button data-tool="pen">筆</button><button data-tool="hi">螢光筆</button><button data-tool="text">打字</button><button data-tool="erase">橡皮擦</button></span><button id="nDone" class="main">完成</button></div>
     <div class="nr"><span id="nColors" role="radiogroup" aria-label="顏色"></span><button id="nSize"><i></i></button><button id="nClear" class="danger" hidden>全部清除</button><b></b>
       <button id="nUndo" class="ic" aria-label="復原"><svg><use href="#i-undo"/></svg></button><button id="nRedo" class="ic" aria-label="重做"><svg><use href="#i-redo"/></svg></button></div>
     <div class="nr mid" id="nPages" hidden><button id="nPrev">上一頁</button><span id="nNo"></span><button id="nNext">下一頁</button></div>
   </div>
 </div>
+
+<dialog id="dPages"><h2>樂譜的頁面</h2><div id="pgList"></div>
+  <button class="pick" id="pgAdd"><b>加一頁</b><span>選圖片或 PDF，會接在最後面</span></button>
+  <div class="acts"><i></i><button data-close>取消</button><button class="main" id="pgSave">儲存</button></div>
+  <input id="pgFile" type="file" multiple hidden accept="application/pdf,.pdf,image/*"></dialog>
+
+<dialog id="dChord"><form method="dialog" id="chordForm"><h2 id="chHead" tabindex="-1" autofocus></h2>
+  <canvas id="chPic" role="img" aria-label="樂譜上的樣子"></canvas>
+  <input id="chIn" aria-label="和弦名稱" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+  <div id="chKeys"><div><button type="button" data-k="C">C</button><button type="button" data-k="D">D</button><button type="button" data-k="E">E</button><button type="button" data-k="F">F</button><button type="button" data-k="G">G</button><button type="button" data-k="A">A</button><button type="button" data-k="B">B</button></div><div><button type="button" data-k="#">♯</button><button type="button" data-k="b">♭</button><button type="button" data-k="m">m</button><button type="button" data-k="7">7</button><button type="button" data-k="/">/</button><button type="button" data-k="back">⌫</button></div><div><button type="button" data-k="maj7">maj7</button><button type="button" data-k="sus4">sus4</button><button type="button" data-k="add9">add9</button><button type="button" data-k="dim">dim</button><button type="button" data-k="6">6</button><button type="button" data-k="9">9</button></div></div>
+  <p class="err" id="chErr" hidden></p>
+  <div class="acts"><button type="button" id="chDel" class="danger">不是和弦</button><i></i><button type="button" data-close>取消</button><button class="main" type="submit">儲存</button></div></form></dialog>
 
 <dialog id="dText"><form method="dialog" id="textForm"><h2 id="txHead"></h2>
   <label>文字<textarea id="txIn" rows="2" placeholder="例如：漸強、Capo 2、這裡慢一點"></textarea></label>
@@ -89,9 +124,16 @@
   <input id="file" type="file" multiple hidden accept="application/pdf,.pdf,image/*,text/plain,.txt,.cho,.pro,.chopro">
 </dialog>
 
+<dialog id="dProg"><h2 id="prHead" tabindex="-1" autofocus></h2>
+  <div id="prBar" role="progressbar" aria-labelledby="prHead" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p id="prText" role="status"></p><p id="prName" class="tip"></p>
+  <div class="acts"><i></i><button id="prStop">取消</button></div></dialog>
+
 <dialog id="dForm"><form method="dialog" id="form">
   <h2 id="fHead" tabindex="-1" autofocus></h2>
+  <div id="fTools" hidden><button type="button" id="fCrop"><svg><use href="#i-crop"/></svg>框出範圍</button><button type="button" id="fPages"><svg><use href="#i-pages"/></svg>加頁面</button><button type="button" id="fNote"><svg><use href="#i-pen"/></svg>寫筆記</button></div>
   <label class="chk" id="fMergeRow"><input type="checkbox" id="fMerge" checked>這些圖片是同一份樂譜</label>
+  <p id="fProg" class="tip" role="status" hidden></p>
   <div id="fItems"></div>
   <label>歌手或作曲者<input id="fArtist" autocomplete="off"></label>
   <div class="two">
@@ -101,7 +143,6 @@
   <label id="fNewRow" hidden>新資料夾的名稱<input id="fNew" placeholder="例如：敬拜、流行" maxlength="30" autocomplete="off"></label>
   <label>調<select id="fKey"></select></label>
   <label id="fTextRow">和弦譜內容<textarea id="fText" rows="10" spellcheck="false" placeholder="C       G&#10;第一句歌詞&#10;或是 [C]第一句[G]歌詞"></textarea></label>
-  <button type="button" class="pick" id="fNote"><b>寫筆記</b><span>直接用手指或觸控筆寫在樂譜上</span></button>
   <p class="err" id="fErr" hidden></p>
   <div class="acts"><button type="button" id="fDel" class="danger">刪除</button><i></i><button type="button" data-close>取消</button><button id="fSave" class="main" type="submit"></button></div>
 </form></dialog>
